@@ -337,3 +337,32 @@ batch; steady-state median is reported above alongside p95. Forward secrecy is
 preserved because each used key is zeroized immediately after use and never
 retained in state. One-shot `max` decrypt remains floored at ~152–154 ms on this
 CPU due to Classic McEliece 6688128 decapsulation.
+
+---
+
+## Measured Server Results — AMD EPYC 9D25 (v0.10.0, commit `1496200`)
+
+Measured with **median latency AND sustained throughput** reported together
+(never median alone):
+
+### Normal server (1 CPU core)
+- Session `send`: **0.52 µs median** | sustained **138,813 send+recv pairs/sec**
+- Balanced encrypt: **0.145 ms**
+- Max decrypt (Triple Seal): **84.8 ms** (~11.8 decrypts/sec on 1 core; McEliece 6688128 floor)
+- Workspace tests: **32/32 passed**
+
+### Tiny server cap (0.1 CPU, 512 MB RAM, peak RSS 8.4 MB)
+- Session messaging: **13,195 pairs/sec**
+- Balanced handshakes: **~650 handshakes/sec**
+- Max decrypt (handshake-only): **1.2/sec** (rate-limit untrusted decrypt endpoints)
+
+### Same-machine comparison (AMD EPYC 9D25)
+| Operation / Scheme | Median latency |
+|---|---:|
+| Raw AES-256-GCM (no KDF) | 0.31 µs |
+| **QTala Session `send` (batched)** | **0.52 µs** |
+| Signal-style ratchet (unbatched) | 3.9 µs |
+| ML-KEM-1024 decapsulation | 19 µs |
+
+*Honest note:* No independent external audit yet (`v0.10.0`, not `1.0`). Never
+claim "unbreakable" or "fastest overall."

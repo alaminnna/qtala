@@ -22,6 +22,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://qtala.vercel.app"
+Documentation = "https://qtala.vercel.app/docs"
 Repository = "https://github.com/alaminnna/qtala"
 Issues = "https://github.com/alaminnna/qtala/issues"
 Author = "https://alaminnna.ami.bd"
