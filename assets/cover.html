@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}
+body{width:1600px;height:640px;background:#060708;color:#f5f5f2;font-family:"Noto Sans","DejaVu Sans",system-ui,sans-serif;position:relative;overflow:hidden;padding:72px 84px}
+body:before{content:"";position:absolute;inset:0;background:radial-gradient(700px 420px at 82% 18%,rgba(242,201,76,.16),transparent 65%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:auto,64px 64px,64px 64px}
+.wrap{position:relative;height:100%;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:20px;letter-spacing:.18em;text-transform:uppercase;color:#9a9a94}
+.brand{display:flex;align-items:center;gap:16px;color:#fff;font-weight:700;letter-spacing:.02em;text-transform:none;font-size:30px}
+.mark{width:44px;height:44px;border:1.5px solid #f2c94c;border-radius:12px;display:grid;place-items:center;color:#f2c94c;font-size:24px;font-weight:800}
+main{margin-top:78px;display:grid;grid-template-columns:1.25fr .75fr;gap:80px;align-items:center}
+h1{font-size:118px;line-height:.95;letter-spacing:-.045em;font-weight:800}
+h1 span{color:#f2c94c}
+.tag{margin-top:28px;font-size:34px;line-height:1.35;color:#c9c9c2;max-width:760px;font-weight:400}
+.layers{border-top:1px solid rgba(255,255,255,.16)}
+.layer{display:flex;justify-content:space-between;align-items:baseline;padding:22px 4px;border-bottom:1px solid rgba(255,255,255,.16)}
+.layer b{font-size:27px;font-weight:650}.layer span{font-size:18px;color:#8f8f88;letter-spacing:.08em;text-transform:uppercase}
+.foot{margin-top:auto;display:flex;justify-content:space-between;color:#8f8f88;font-size:20px}
+.foot b{color:#e8e8e1;font-weight:600}
+</style></head><body><div class="wrap">
+<div class="top"><div class="brand"><div class="mark">Q</div>QTala</div><div>v0.9.0 · Open Source</div></div>
+<main><section><h1>Three locks.<br><span>One message.</span></h1><p class="tag">Maximum-security post-quantum encryption for developers.</p></section>
+<section class="layers">
+<div class="layer"><b>ML-KEM-1024</b><span>Lattice</span></div>
+<div class="layer"><b>X25519</b><span>Classical</span></div>
+<div class="layer"><b>Classic McEliece</b><span>Code-based</span></div>
+</section></main>
+<div class="foot"><div><b>Rust</b> &nbsp;·&nbsp; <b>npm</b> &nbsp;·&nbsp; <b>Python</b></div><div>Not yet independently audited</div></div>
+</div></body></html>

@@ -1,0 +1,3 @@
+# Only the files listed in package.json "files" are published.
+*.tgz
+node_modules/

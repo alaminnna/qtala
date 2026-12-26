@@ -1,0 +1,180 @@
+use wasm_bindgen::prelude::*;
+use zeroize::Zeroize;
+
+/// Opaque secret-key handle. Secret bytes never leave WASM memory
+/// except via explicit export_secret(). Zeroized on drop/free().
+#[wasm_bindgen]
+pub struct SecretKeyHandle { secret: Vec<u8> }
+#[wasm_bindgen]
+impl SecretKeyHandle {
+    pub fn decrypt(&self, ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+        qtala_core::decrypt(&self.secret, ciphertext)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn export_secret(&self) -> Vec<u8> { self.secret.clone() }
+    pub fn clear(&mut self) { self.secret.zeroize(); }
+}
+impl Drop for SecretKeyHandle {
+    fn drop(&mut self) { self.secret.zeroize(); }
+}
+
+#[wasm_bindgen]
+pub struct Keypair { public: Vec<u8>, secret: Vec<u8> }
+#[wasm_bindgen]
+impl Keypair {
+    #[wasm_bindgen(getter)] pub fn public(&self) -> Vec<u8> { self.public.clone() }
+    /// Prefer take_secret_handle(); this copies secret bytes to JS.
+    #[wasm_bindgen(getter)] pub fn secret(&self) -> Vec<u8> { self.secret.clone() }
+    pub fn take_secret_handle(&mut self) -> SecretKeyHandle {
+        SecretKeyHandle { secret: std::mem::take(&mut self.secret) }
+    }
+}
+impl Drop for Keypair {
+    fn drop(&mut self) { self.secret.zeroize(); }
+}
+
+#[wasm_bindgen]
+pub fn keypair() -> Result<Keypair, JsError> {
+    let kp = qtala_core::keypair().map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(Keypair { public: kp.public.clone(), secret: kp.secret.clone() })
+}
+#[wasm_bindgen]
+pub fn encrypt(public: &[u8], message: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::encrypt(public, message).map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn encrypt_padded(public: &[u8], message: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::encrypt_with_options(public, message,
+        qtala_core::EncryptOptions { pad_to_bucket: true })
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn decrypt(secret: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::decrypt(secret, ciphertext).map_err(|e| JsError::new(&e.to_string()))
+}
+/// Overwrite a JS-owned buffer copy with zeros.
+#[wasm_bindgen]
+pub fn clear_buffer(buf: &mut [u8]) { qtala_core::clear_buffer(buf); }
+
+#[wasm_bindgen]
+pub struct IdentityKeypair { public: Vec<u8>, secret: Vec<u8> }
+#[wasm_bindgen]
+impl IdentityKeypair {
+    #[wasm_bindgen(getter)] pub fn public(&self) -> Vec<u8> { self.public.clone() }
+    #[wasm_bindgen(getter)] pub fn secret(&self) -> Vec<u8> { self.secret.clone() }
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        qtala_core::sign(&self.secret, message).map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn clear(&mut self) { self.secret.zeroize(); }
+}
+impl Drop for IdentityKeypair {
+    fn drop(&mut self) { self.secret.zeroize(); }
+}
+#[wasm_bindgen]
+pub fn identity_keypair() -> Result<IdentityKeypair, JsError> {
+    let kp = qtala_core::identity_keypair().map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(IdentityKeypair { public: kp.public.clone(), secret: kp.secret.clone() })
+}
+#[wasm_bindgen]
+pub fn sign(identity_secret: &[u8], message: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::sign(identity_secret, message).map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn verify(identity_public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), JsError> {
+    qtala_core::verify(identity_public, message, signature)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn encrypt_authenticated(recipient_public: &[u8], sender_identity_secret: &[u8],
+    message: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::encrypt_authenticated(recipient_public, sender_identity_secret, message)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn decrypt_authenticated(recipient_secret: &[u8], recipient_public: &[u8],
+    sender_identity_public: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::decrypt_authenticated(
+        recipient_secret, recipient_public, sender_identity_public, ciphertext)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Forward-secret session (per-message ratchet, in-order only).
+#[wasm_bindgen]
+pub struct Session { inner: qtala_core::Session }
+#[wasm_bindgen]
+impl Session {
+    pub fn send(&mut self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner.send(message).map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner.recv(ciphertext).map_err(|e| JsError::new(&e.to_string()))
+    }
+    #[wasm_bindgen(getter)] pub fn epoch(&self) -> u64 { self.inner.epoch() }
+    pub fn rekey_offer(&mut self) -> Result<Vec<u8>, JsError> {
+        self.inner.rekey_offer().map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_rekey_offer(&mut self, wire: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner.recv_rekey_offer(wire).map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_rekey_response(&mut self, wire: &[u8]) -> Result<(), JsError> {
+        self.inner.recv_rekey_response(wire).map_err(|e| JsError::new(&e.to_string()))
+    }
+}
+#[wasm_bindgen]
+pub struct InitiatedSession { session: Option<Session>, handshake: Vec<u8> }
+#[wasm_bindgen]
+impl InitiatedSession {
+    #[wasm_bindgen(getter)] pub fn handshake(&self) -> Vec<u8> { self.handshake.clone() }
+    pub fn take_session(&mut self) -> Result<Session, JsError> {
+        self.session.take().ok_or_else(|| JsError::new("session already taken"))
+    }
+}
+#[wasm_bindgen]
+pub fn session_initiate(recipient_public: &[u8]) -> Result<InitiatedSession, JsError> {
+    let (s, hs) = qtala_core::Session::initiate(recipient_public)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(InitiatedSession { session: Some(Session { inner: s }), handshake: hs })
+}
+#[wasm_bindgen]
+pub fn session_accept(recipient_secret: &[u8], handshake: &[u8]) -> Result<Session, JsError> {
+    let s = qtala_core::Session::accept(recipient_secret, handshake)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(Session { inner: s })
+}
+
+#[wasm_bindgen]
+pub fn import_secret_handle(secret: &[u8]) -> SecretKeyHandle {
+    SecretKeyHandle { secret: secret.to_vec() }
+}
+#[wasm_bindgen]
+pub fn keypair_with_suite(suite: u8) -> Result<Keypair, JsError> {
+    let kp = qtala_core::keypair_with_suite(suite).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(Keypair { public: kp.public.clone(), secret: kp.secret.clone() })
+}
+#[wasm_bindgen]
+pub fn encrypt_with_context(public: &[u8], context: &[u8], message: &[u8])
+    -> Result<Vec<u8>, JsError> {
+    qtala_core::encrypt_with_context(public, context, message)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn decrypt_with_context(secret: &[u8], context: &[u8], ciphertext: &[u8])
+    -> Result<Vec<u8>, JsError> {
+    qtala_core::decrypt_with_context(secret, context, ciphertext)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn fingerprint(public: &[u8]) -> Vec<u8> { qtala_core::fingerprint(public).to_vec() }
+
+#[wasm_bindgen]
+pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::wrap_secret(secret, passphrase).map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn unwrap_secret(wrapped: &[u8], passphrase: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::unwrap_secret(wrapped, passphrase).map_err(|e| JsError::new(&e.to_string()))
+}
+#[wasm_bindgen]
+pub fn upgrade_secret_blob(secret: &[u8]) -> Result<Vec<u8>, JsError> {
+    qtala_core::upgrade_secret_blob(secret).map_err(|e| JsError::new(&e.to_string()))
+}

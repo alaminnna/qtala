@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.0"]
+build-backend = "maturin"
+
+[project]
+name = "qtala"
+version = "0.9.0"
+description = "QTala: maximum-security triple-hybrid post-quantum encryption (ML-KEM-1024 + X25519 + Classic McEliece)"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT OR Apache-2.0" }
+authors = [{ name = "Al A Min" }]
+keywords = ["post-quantum", "encryption", "ml-kem", "x25519", "classic-mceliece", "cryptography"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security :: Cryptography",
+]
+
+[project.urls]
+Homepage = "https://github.com/alaminnna/qtala"
+Repository = "https://github.com/alaminnna/qtala"
+Issues = "https://github.com/alaminnna/qtala/issues"
+
+[tool.maturin]
+module-name = "qtala"
+features = ["pyo3/extension-module"]
+python-source = "."
