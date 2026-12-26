@@ -1,0 +1,46 @@
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Gaegu;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Bold.ttf')}
+@font-face{font-family:GaeguR;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Regular.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+@font-face{font-family:HindM;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Medium.ttf')}
+*{margin:0;box-sizing:border-box}
+:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.tag{display:inline-block;background:var(--yel);border-radius:6px 20px 8px 22px;padding:4px 34px 10px;transform:rotate(-2deg)}
+.tag span{font-family:Crayons;color:var(--ink)}
+.mono{font-family:MonoR}.monob{font-family:Mono}
+.tile{background:var(--tile);border:5px solid var(--ink);position:relative}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey)}
+h1{font-family:HindB;line-height:1.02;letter-spacing:-1px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+body{width:1600px;height:900px}</style><body><div class='grain'></div>
+<div style="position:absolute;left:80px;top:56px"><div class="eyebrow" style="font-size:21px">QTala &middot; Why three locks?</div>
+<h1 style="font-size:62px;margin-top:14px">One lock is a <span class="hl">single point</span> of failure.</h1></div>
+<div style="position:absolute;left:80px;right:80px;top:250px;background:var(--tile);border:4px solid var(--ink);padding:18px 40px 30px">
+ <div style="display:flex;padding:18px 10px"><div style="width:430px"></div>
+ <div style="width:430px;font-family:Mono;font-size:25px;color:var(--grey)">SINGLE-LAYER</div>
+ <div style="flex:1;font-family:Mono;font-size:25px;color:var(--red)">QTALA TRIPLE SEAL</div></div>
+ <div style="display:flex;border-top:2px solid var(--line);padding:20px 10px;align-items:center">
+    <div style="width:430px;font-family:MonoR;font-size:24px;color:var(--grey)">Key-exchange layers</div>
+    <div style="width:430px;font-size:27px">1</div>
+    <div style="flex:1;font-size:27px;font-family:HindB">3 — lattices + curves + codes</div></div><div style="display:flex;border-top:2px solid var(--line);padding:20px 10px;align-items:center">
+    <div style="width:430px;font-family:MonoR;font-size:24px;color:var(--grey)">If that maths breaks</div>
+    <div style="width:430px;font-size:27px">message exposed</div>
+    <div style="flex:1;font-size:27px;font-family:HindB">other two locks still hold</div></div><div style="display:flex;border-top:2px solid var(--line);padding:20px 10px;align-items:center">
+    <div style="width:430px;font-family:MonoR;font-size:24px;color:var(--grey)">Quantum computer</div>
+    <div style="width:430px;font-size:27px">classical layer falls</div>
+    <div style="flex:1;font-size:27px;font-family:HindB">ML-KEM + McEliece hold</div></div><div style="display:flex;border-top:2px solid var(--line);padding:20px 10px;align-items:center">
+    <div style="width:430px;font-family:MonoR;font-size:24px;color:var(--grey)">Public key size</div>
+    <div style="width:430px;font-size:27px">32 B – 1.6 KB</div>
+    <div style="flex:1;font-size:27px;font-family:HindB">~1.0 MB, accepted by design</div></div><div style="display:flex;border-top:2px solid var(--line);padding:20px 10px;align-items:center">
+    <div style="width:430px;font-family:MonoR;font-size:24px;color:var(--grey)">Audit status</div>
+    <div style="width:430px;font-size:27px">varies</div>
+    <div style="flex:1;font-size:27px;font-family:HindB">not yet independently audited</div></div>
+</div>
+<div style="position:absolute;left:80px;bottom:52px;font-family:MonoR;font-size:20px;color:var(--grey)">SIKE BROKE IN ~1 HOUR IN 2022, IN THE NIST FINAL ROUND. DIVERSITY IS THE DEFENSE.</div>
+</body>

@@ -1,0 +1,16 @@
+flowchart LR
+    MSG["Plaintext"] --> AEAD["AES-256-GCM<br/>or ChaCha20-Poly1305"]
+    subgraph TRIPLE["Triple Seal — all three layers ON by default"]
+        ML["ML-KEM-1024<br/>NIST FIPS 203 · Category 5"]
+        X["X25519<br/>classical ECDH"]
+        MC["Classic McEliece<br/>code-based · ~1 MB key"]
+    end
+    ML --> HKDF["HKDF-SHA512 combiner<br/>context + public-key hash<br/>fail-closed"]
+    X --> HKDF
+    MC --> HKDF
+    HKDF --> KEY["Session / message key"]
+    KEY --> AEAD
+    AEAD --> CT["Ciphertext<br/>+1,919 B overhead"]
+    style TRIPLE fill:#f5efe0,stroke:#141310
+    style ML fill:#f7d847,stroke:#141310
+    style MC fill:#141310,color:#f5efe0

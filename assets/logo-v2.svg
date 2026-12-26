@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000"><rect width="1000" height="1000" fill="#f7f5ee"/><g transform="translate(-95,-70) scale(1.19)">
+<path fill="#2a2e26" fill-rule="evenodd" d="M350 90 L650 90 L910 350 L910 650 L650 910 L350 910 L90 650 L90 350 Z
+M415 300 L585 300 L700 415 L700 585 L585 700 L415 700 L300 585 L300 415 Z"/>
+<polygon fill="#f7f5ee" points="600,780 810,570 940,700 730,910"/>
+<polygon fill="#2a2e26" points="590,595 725,595 945,815 945,950 810,950 590,730"/>
+<polygon fill="#f7f5ee" points="705,730 735,700 845,810 815,840"/>
+<polygon fill="#f7f5ee" points="765,790 795,760 905,870 875,900"/>
+
+</g></svg>

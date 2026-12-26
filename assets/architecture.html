@@ -1,0 +1,50 @@
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Gaegu;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Bold.ttf')}
+@font-face{font-family:GaeguR;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Regular.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+@font-face{font-family:HindM;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Medium.ttf')}
+*{margin:0;box-sizing:border-box}
+:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.tag{display:inline-block;background:var(--yel);border-radius:6px 20px 8px 22px;padding:4px 34px 10px;transform:rotate(-2deg)}
+.tag span{font-family:Crayons;color:var(--ink)}
+.mono{font-family:MonoR}.monob{font-family:Mono}
+.tile{background:var(--tile);border:5px solid var(--ink);position:relative}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey)}
+h1{font-family:HindB;line-height:1.02;letter-spacing:-1px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+body{width:1600px;height:900px}</style><body><div class='grain'></div>
+<div style="position:absolute;left:80px;top:60px"><div class="eyebrow" style="font-size:21px">QTala &middot; Triple Seal</div>
+<h1 style="font-size:64px;margin-top:16px">Three locks, <span class="hl">one key.</span></h1></div>
+<div style="position:absolute;left:80px;top:225px;display:flex;flex-direction:column;gap:20px">
+ <div style="background:var(--tile);border:4px solid var(--ink);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">1 &middot; ML-KEM-1024</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">Module lattices &middot; NIST FIPS 203, Category 5</div></div>
+ <div style="background:var(--tile);border:4px solid var(--ink);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">2 &middot; X25519</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">Elliptic curves &middot; RFC 7748</div></div>
+ <div style="background:var(--tile);border:4px solid var(--ink);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">3 &middot; McEliece</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">Error-correcting codes &middot; 6688128</div></div>
+</div>
+<div style="position:absolute;left:540px;top:470px;font-size:64px;color:var(--red);font-family:Mono">&#8594;</div>
+<div style="position:absolute;left:640px;top:400px"><div style="background:var(--tile);border:4px solid var(--red);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">HKDF-SHA512 combiner</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">Three 32-byte secrets + transcript binding.<br>Any layer fails &rarr; everything fails.</div></div></div>
+<div style="position:absolute;left:1075px;top:470px;font-size:64px;color:var(--red);font-family:Mono">&#8594;</div>
+<div style="position:absolute;left:1150px;top:330px;display:flex;flex-direction:column;gap:22px">
+ <div style="background:var(--tile);border:4px solid var(--ink);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">AEAD encrypt</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">AES-256-GCM or ChaCha20-Poly1305</div></div>
+ <div style="background:var(--tile);border:4px solid var(--red);padding:28px 34px;width:450px">
+    <div style="font-family:Mono;font-size:36px">Ciphertext blob</div>
+    <div style="font-size:26px;color:#3d3a32;margin-top:12px;line-height:1.4">Versioned, suite-tagged,<br>header = associated data</div></div>
+</div>
+<div style="position:absolute;left:80px;bottom:52px;font-family:MonoR;font-size:21px;color:var(--grey)">FAIL-CLOSED &middot; NO SILENT FALLBACK TO FEWER LAYERS</div>
+<div style="position:absolute;right:80px;bottom:52px" ><span class="tag"><span style="font-size:34px">three locks</span></span></div>
+</body>

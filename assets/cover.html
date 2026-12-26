@@ -1,27 +1,41 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Gaegu;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Bold.ttf')}
+@font-face{font-family:GaeguR;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Regular.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+@font-face{font-family:HindM;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Medium.ttf')}
 *{margin:0;box-sizing:border-box}
-body{width:1600px;height:640px;background:#060708;color:#f5f5f2;font-family:"Noto Sans","DejaVu Sans",system-ui,sans-serif;position:relative;overflow:hidden;padding:72px 84px}
-body:before{content:"";position:absolute;inset:0;background:radial-gradient(700px 420px at 82% 18%,rgba(242,201,76,.16),transparent 65%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:auto,64px 64px,64px 64px}
-.wrap{position:relative;height:100%;display:flex;flex-direction:column}
-.top{display:flex;justify-content:space-between;align-items:center;font-size:20px;letter-spacing:.18em;text-transform:uppercase;color:#9a9a94}
-.brand{display:flex;align-items:center;gap:16px;color:#fff;font-weight:700;letter-spacing:.02em;text-transform:none;font-size:30px}
-.mark{width:44px;height:44px;border:1.5px solid #f2c94c;border-radius:12px;display:grid;place-items:center;color:#f2c94c;font-size:24px;font-weight:800}
-main{margin-top:78px;display:grid;grid-template-columns:1.25fr .75fr;gap:80px;align-items:center}
-h1{font-size:118px;line-height:.95;letter-spacing:-.045em;font-weight:800}
-h1 span{color:#f2c94c}
-.tag{margin-top:28px;font-size:34px;line-height:1.35;color:#c9c9c2;max-width:760px;font-weight:400}
-.layers{border-top:1px solid rgba(255,255,255,.16)}
-.layer{display:flex;justify-content:space-between;align-items:baseline;padding:22px 4px;border-bottom:1px solid rgba(255,255,255,.16)}
-.layer b{font-size:27px;font-weight:650}.layer span{font-size:18px;color:#8f8f88;letter-spacing:.08em;text-transform:uppercase}
-.foot{margin-top:auto;display:flex;justify-content:space-between;color:#8f8f88;font-size:20px}
-.foot b{color:#e8e8e1;font-weight:600}
-</style></head><body><div class="wrap">
-<div class="top"><div class="brand"><div class="mark">Q</div>QTala</div><div>v0.9.0 · Open Source</div></div>
-<main><section><h1>Three locks.<br><span>One message.</span></h1><p class="tag">Maximum-security post-quantum encryption for developers.</p></section>
-<section class="layers">
-<div class="layer"><b>ML-KEM-1024</b><span>Lattice</span></div>
-<div class="layer"><b>X25519</b><span>Classical</span></div>
-<div class="layer"><b>Classic McEliece</b><span>Code-based</span></div>
-</section></main>
-<div class="foot"><div><b>Rust</b> &nbsp;·&nbsp; <b>npm</b> &nbsp;·&nbsp; <b>Python</b></div><div>Not yet independently audited</div></div>
-</div></body></html>
+:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.tag{display:inline-block;background:var(--yel);border-radius:6px 20px 8px 22px;padding:4px 34px 10px;transform:rotate(-2deg)}
+.tag span{font-family:Crayons;color:var(--ink)}
+.mono{font-family:MonoR}.monob{font-family:Mono}
+.tile{background:var(--tile);border:5px solid var(--ink);position:relative}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey)}
+h1{font-family:HindB;line-height:1.02;letter-spacing:-1px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+body{width:1600px;height:640px}</style><body><div class='grain'></div>
+<div style="position:absolute;left:90px;top:78px;width:900px">
+ <div class="eyebrow" style="font-size:22px">Post-quantum encryption &middot; v0.9.0</div>
+ <h1 style="font-size:104px;margin-top:26px">Three locks.<br><span class="hl">One message.</span></h1>
+ <p style="font-size:30px;color:#3d3a32;margin-top:34px;line-height:1.45;width:820px">ML-KEM-1024 + X25519 + Classic McEliece.<br>Maximum security, no compromise.</p>
+ <div style="margin-top:36px;font-family:MonoR;font-size:22px;color:var(--grey)">RUST &nbsp;&middot;&nbsp; NPM &nbsp;&middot;&nbsp; PYTHON &nbsp;&middot;&nbsp; CLI</div>
+</div>
+<div style="position:absolute;right:90px;top:70px"><div class="tile" style="width:500px;height:500px">
+ <div style="position:absolute;left:21.590909090909093px;top:17.045454545454547px;font-family:Mono;font-size:47.727272727272734px;line-height:1">3</div>
+ <div style="position:absolute;right:21.590909090909093px;top:21.590909090909093px;font-family:MonoR;font-size:25.000000000000004px;color:var(--grey)">1024.03</div>
+ <div style="position:absolute;right:21.590909090909093px;top:85.22727272727273px;font-family:MonoR;font-size:17.045454545454547px;color:var(--grey);text-align:right;line-height:1.5">+5<br>+3<br>+1</div>
+ <div style="position:absolute;left:0;right:0;top:116.47727272727273px;text-align:center;font-family:Gaegu;font-size:244.31818181818184px;line-height:1"><span>Q</span><span style="color:var(--red)">T</span></div>
+ <div style="position:absolute;left:0;right:0;top:369.31818181818187px;text-align:center;font-family:Mono;font-size:29.545454545454547px;letter-spacing:4px">QTala</div>
+ <div style="position:absolute;left:0;right:0;top:411.3636363636364px;text-align:center;font-family:MonoR;font-size:19.31818181818182px;color:var(--grey)">[PQ] 3 locks &middot; Cat 5</div>
+ <div style="position:absolute;left:21.590909090909093px;right:21.590909090909093px;bottom:43.18181818181819px;height:2px;background:var(--ink);opacity:.35"></div>
+ <div style="position:absolute;left:21.590909090909093px;bottom:19.31818181818182px;font-family:MonoR;font-size:15.340909090909092px;letter-spacing:2px;color:var(--grey)">POST-QUANTUM</div>
+ <div style="position:absolute;right:21.590909090909093px;bottom:19.31818181818182px;font-family:MonoR;font-size:15.340909090909092px;color:var(--grey)">ML-KEM &middot; X25519 &middot; McEliece</div>
+</div></div>
+<div style="position:absolute;left:90px;bottom:36px;font-family:MonoR;font-size:19px;color:var(--grey)">NOT YET INDEPENDENTLY AUDITED</div>
+<div style="position:absolute;right:90px;bottom:36px;font-family:MonoR;font-size:19px;color:var(--grey)">@alaminnna</div>
+</body>

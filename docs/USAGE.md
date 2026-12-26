@@ -1,4 +1,20 @@
-# QTala Usage Guide
+# QTala Usage
+
+<div align="center">
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    B->>B: keypair() — Triple Seal keys
+    B-->>A: public key (~1 MB)
+    A->>A: encrypt(public_key, "hello")
+    Note over A: ML-KEM-1024 + X25519 + McEliece<br/>→ HKDF-SHA512 → AES-256-GCM
+    A->>B: ciphertext
+    B->>B: decrypt(secret_key, ciphertext)
+    Note over B: all three layers must open<br/>one lock falling is not enough
+```
+</div>
+ Guide
 
 Detailed usage for Rust, JavaScript/TypeScript (npm/WASM), Python, and
 the CLI: key generation, sealed-box / authenticated / session modes,

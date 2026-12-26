@@ -1,0 +1,35 @@
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+*{margin:0;box-sizing:border-box}:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative;width:1600px;height:900px}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey);font-size:21px}
+h1{font-family:HindB;font-size:60px;line-height:1.02;letter-spacing:-1px;margin-top:14px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+.foot{position:absolute;left:80px;right:80px;bottom:44px;font-family:MonoR;font-size:19px;color:var(--grey);line-height:1.5}
+</style><body><div class='grain'></div><div style="position:absolute;left:80px;top:52px"><div class="eyebrow">QTala · Time benchmark · small message, one-shot</div>
+<h1>Slower on purpose. <span class="hl">Three locks.</span></h1></div>
+<div style="position:absolute;left:80px;top:205px;right:80px">
+<div style="display:flex;gap:26px;font-family:MonoR;font-size:20px;color:var(--grey);margin-bottom:8px"><div style="width:380px;text-align:right">scheme</div><div style="width:600px">encrypt / encapsulate →</div><div>decrypt / decapsulate →</div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;">
+    <div style="width:380px;text-align:right"><div style="font-family:MonoR;font-size:25px">AES-256-GCM alone*</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">symmetric only</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:18px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px"><0.01 ms</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:18px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px"><0.01 ms</div></div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;">
+    <div style="width:380px;text-align:right"><div style="font-family:MonoR;font-size:25px">X25519 + ChaCha20*</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">Signal-style</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:192px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px">~0.02–0.05</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:192px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px">~0.02–0.05</div></div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;">
+    <div style="width:380px;text-align:right"><div style="font-family:MonoR;font-size:25px">X25519MLKEM768 hybrid*</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">TLS default</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:218px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px">~0.04–0.08</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:230px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px">~0.05–0.09</div></div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;">
+    <div style="width:380px;text-align:right"><div style="font-family:MonoR;font-size:25px">ML-KEM-1024 alone*</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">Cat 5, one layer</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:230px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px">~0.05–0.12</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:235px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px">~0.06–0.11</div></div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;">
+    <div style="width:380px;text-align:right"><div style="font-family:MonoR;font-size:25px">RSA-3072*</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">classical</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:235px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px">~0.02–0.16</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:362px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px">~0.6–5</div></div></div><div style="display:flex;align-items:center;gap:26px;margin-top:14px;background:var(--tile);border:3px solid var(--ink);padding:10px 14px;margin-left:-14px">
+    <div style="width:380px;text-align:right"><div style="font-family:Mono;font-size:25px">QTala Triple Seal†</div><div style="font-family:MonoR;font-size:17px;color:var(--grey)">measured</div></div>
+    <div style="width:600px;display:flex;align-items:center;gap:14px"><div style="width:406px;height:34px;background:var(--red)"></div><div style="font-family:Mono;font-size:23px">3.8 ms</div></div>
+    <div style="display:flex;align-items:center;gap:14px"><div style="width:553px;height:34px;background:var(--ink)"></div><div style="font-family:Mono;font-size:23px">87 ms</div></div></div></div><div class="foot">LOG SCALE (ms) · * TYPICAL/PUBLISHED RANGES ON MODERN x86-64/ARM — NOT MEASURED HERE · † QTALA MEASURED 2026-12-26, SINGLE RUN, SHARED VM<br>KEYGEN: QTALA ~1.3–2.4 S (SETUP) · RSA-3072 ~80–300 MS* · ML-KEM/X25519 &lt;0.1 MS* · SESSION MODE: ~71,000 MSG/SEC AFTER HANDSHAKE†</div></body>

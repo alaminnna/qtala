@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="monospace">
+<rect width="1000" height="560" fill="#141310"/>
+<text x="60" y="80" font-size="30" font-weight="bold" fill="#f5efe0">QTala demo</text>
+<rect x="60" y="130" width="420" height="90" rx="18" fill="#f5efe0"/>
+<text x="90" y="185" font-size="24" fill="#141310">"hello, quantum age"</text>
+<g font-size="40">
+<text x="560" y="200">🔓<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.25;.3;1" dur="4s" repeatCount="indefinite"/></text>
+<text x="560" y="200">🔒<animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.25;.3;1" dur="4s" repeatCount="indefinite"/></text>
+<text x="660" y="200">🔓<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.45;.5;1" dur="4s" repeatCount="indefinite"/></text>
+<text x="660" y="200">🔒<animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.45;.5;1" dur="4s" repeatCount="indefinite"/></text>
+<text x="760" y="200">🔓<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.65;.7;1" dur="4s" repeatCount="indefinite"/></text>
+<text x="760" y="200">🔒<animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.65;.7;1" dur="4s" repeatCount="indefinite"/></text>
+</g>
+<g font-size="15" fill="#f7d847"><text x="545" y="240">ML-KEM</text><text x="650" y="240">X25519</text><text x="735" y="240">McEliece</text></g>
+<rect x="60" y="310" width="880" height="110" rx="16" fill="#222" stroke="#f7d847" stroke-width="2"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.7;.8;1" dur="4s" repeatCount="indefinite"/></rect>
+<text x="90" y="360" font-size="20" fill="#f7d847">a3f9 01c4 77be 90d2 5e11 8ac0 3f6d b219 …</text>
+<text x="90" y="395" font-size="16" fill="#aaa">ciphertext — three locks must all open</text>
+<text x="60" y="500" font-size="22" font-weight="bold" fill="#f5efe0">Three locks. One message.</text>
+</svg>

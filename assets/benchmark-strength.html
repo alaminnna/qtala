@@ -1,0 +1,47 @@
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+*{margin:0;box-sizing:border-box}:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative;width:1600px;height:900px}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey);font-size:21px}
+h1{font-family:HindB;font-size:60px;line-height:1.02;letter-spacing:-1px;margin-top:14px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+.foot{position:absolute;left:80px;right:80px;bottom:44px;font-family:MonoR;font-size:19px;color:var(--grey);line-height:1.5}
+</style><body><div class='grain'></div><div style="position:absolute;left:80px;top:52px"><div class="eyebrow">QTala · Security strength benchmark</div>
+<h1>One lock can fall. <span class="hl">Three must.</span></h1></div>
+<div style="position:absolute;left:80px;top:205px;right:80px">
+<div style="display:flex;gap:24px;font-family:MonoR;font-size:19px;color:var(--grey)"><div style="width:360px;text-align:right">scheme</div><div style="width:430px">NIST category / strength</div><div style="width:330px">quantum</div><div style="width:150px">public key</div><div>layers</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;">
+    <div style="width:360px;text-align:right;font-family:MonoR;font-size:25px">X25519 + ChaCha20</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">classical ~128-bit</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">0 — Shor breaks it</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">32 B</div>
+    <div style="font-family:Mono;font-size:30px">1</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;">
+    <div style="width:360px;text-align:right;font-family:MonoR;font-size:25px">RSA-3072</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">classical ~128-bit</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">0 — Shor breaks it</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">384 B</div>
+    <div style="font-family:Mono;font-size:30px">1</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;">
+    <div style="width:360px;text-align:right;font-family:MonoR;font-size:25px">AES-256-GCM alone</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">256-bit symmetric</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">~128-bit (Grover)</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">32 B key</div>
+    <div style="font-family:Mono;font-size:30px">1*</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;">
+    <div style="width:360px;text-align:right;font-family:MonoR;font-size:25px">X25519MLKEM768</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:transparent;border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">NIST Category 3</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">quantum-resistant</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">1,216 B</div>
+    <div style="font-family:Mono;font-size:30px">2</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;">
+    <div style="width:360px;text-align:right;font-family:MonoR;font-size:25px">ML-KEM-1024 alone</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--ink);border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">NIST Category 5</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">quantum-resistant</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">1,568 B</div>
+    <div style="font-family:Mono;font-size:30px">1</div></div><div style="display:flex;align-items:center;gap:24px;margin-top:15px;background:var(--tile);border:3px solid var(--ink);padding:10px 14px;margin-left:-14px">
+    <div style="width:360px;text-align:right;font-family:Mono;font-size:25px">QTala Triple Seal</div>
+    <div style="width:430px"><div style="display:flex;gap:6px"><div style="width:64px;height:36px;background:var(--red);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--red);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--red);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--red);border:3px solid var(--ink)"></div><div style="width:64px;height:36px;background:var(--red);border:3px solid var(--ink)"></div></div><div style="font-family:MonoR;font-size:18px;color:var(--grey);margin-top:5px">Cat 5 + McEliece + X25519</div></div>
+    <div style="width:330px;font-family:MonoR;font-size:21px">quantum-resistant ×3 families</div>
+    <div style="width:150px;font-family:Mono;font-size:23px">~1.0 MB</div>
+    <div style="font-family:Mono;font-size:30px">3</div></div></div><div class="foot">CATEGORY = NIST FIPS 203 SCALE (CAT 5 ≈ AES-256 SEARCH) · QTALA DOES NOT CLAIM ABOVE CAT 5 — EXTRA LAYERS MEAN ONE FAMILY FALLING IS NOT ENOUGH<br>* AES ALONE HAS NO KEY EXCHANGE — SOMEONE MUST SHARE THE KEY FIRST · NOT YET INDEPENDENTLY AUDITED · NEVER “UNBREAKABLE”</div></body>
