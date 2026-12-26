@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Difficulty Levels — QTala v0.10.0 (Lite, Compact, Balanced, Max)</title>
+  <meta name="description" content="Compare QTala v0.10.0 difficulty levels: Lite (X25519 only, NOT quantum-safe), Compact (ML-KEM-768+X25519), Balanced (ML-KEM-1024+X25519), and Max (default Triple Seal).">
+  <link rel="canonical" href="https://alaminnna.github.io/qtala/levels.html">
+  <link rel="icon" href="./public/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html">
+        <span class="brand-tile" aria-hidden="true">QT</span>
+        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.10.0</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./index.html">Home</a>
+        <a href="./levels.html" style="color: var(--red); font-weight: 700;">Levels</a>
+        <a href="./migrate.html">Migrate</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./benchmark.html">Benchmarks</a>
+        <a href="./faq.html">FAQ</a>
+        <a class="star-btn" href="https://github.com/alaminnna/qtala" target="_blank" rel="noopener noreferrer">★ Star <span class="star-count" data-gh-stars>GitHub</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="section-kicker">Selectable Profiles · Default = Max</div>
+        <h1>Difficulty levels</h1>
+        <p class="section-intro">
+          <code>max</code> (Triple Seal) is always the default. When a strict payload or latency constraint
+          prevents 1 MB public keys, choose a smaller profile explicitly. <code>encrypt()</code>,
+          <code>decrypt()</code>, and <code>Session</code> auto-detect the level from the header.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Level (suites)</th>
+              <th>Algorithms</th>
+              <th>Quantum-safe?</th>
+              <th class="num">Public key</th>
+              <th class="num">CT overhead</th>
+              <th class="num">Keygen med.</th>
+              <th class="num">Encrypt med.</th>
+              <th class="num">Decrypt med.</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>lite</code> (<code>0x21</code>/<code>0x22</code>)</td>
+              <td>X25519 only</td>
+              <td><span class="level-badge warn">NOT quantum-safe</span></td>
+              <td class="num">42 B</td>
+              <td class="num">135 B</td>
+              <td class="num">0.066 ms</td>
+              <td class="num">0.247 ms</td>
+              <td class="num">0.197 ms</td>
+            </tr>
+            <tr>
+              <td><code>compact</code> (<code>0x23</code>/<code>0x24</code>)</td>
+              <td>ML-KEM-768 + X25519</td>
+              <td><span class="level-badge">Yes · Cat 3</span></td>
+              <td class="num">1,230 B</td>
+              <td class="num">1,227 B</td>
+              <td class="num">0.137 ms</td>
+              <td class="num">0.334 ms</td>
+              <td class="num">0.301 ms</td>
+            </tr>
+            <tr>
+              <td><code>balanced</code> (<code>0x25</code>/<code>0x26</code>)</td>
+              <td>ML-KEM-1024 + X25519</td>
+              <td><span class="level-badge">Yes · Cat 5</span></td>
+              <td class="num">1,614 B</td>
+              <td class="num">1,707 B</td>
+              <td class="num">0.170 ms</td>
+              <td class="num">0.368 ms</td>
+              <td class="num">0.346 ms</td>
+            </tr>
+            <tr>
+              <td><strong><code>max</code> (default, <code>0x01</code>/<code>0x02</code>)</strong></td>
+              <td>ML-KEM-1024 + X25519 + Classic McEliece 6688128</td>
+              <td><span class="level-badge">Yes · Cat 5 · 3 families</span></td>
+              <td class="num">1,046,610 B</td>
+              <td class="num">1,919 B</td>
+              <td class="num">1,732.08 ms</td>
+              <td class="num">9.257 ms</td>
+              <td class="num">154.192 ms</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bar-chart" aria-label="Decrypt latency comparison bar chart">
+        <strong style="display: block; font-family: var(--font-mono); font-size: 0.85rem; margin-bottom: 16px;">
+          Decrypt latency (32 B, median ms — AMD Ryzen 7 PRO 3700U, lower is shorter)
+        </strong>
+        <div class="bar-row">
+          <span>lite (X25519)</span>
+          <div class="bar-track"><div class="bar-fill yellow" style="width: 1%;"></div></div>
+          <span style="text-align: right;">0.197 ms</span>
+        </div>
+        <div class="bar-row">
+          <span>compact (Cat 3)</span>
+          <div class="bar-track"><div class="bar-fill" style="width: 2%;"></div></div>
+          <span style="text-align: right;">0.301 ms</span>
+        </div>
+        <div class="bar-row">
+          <span>balanced (Cat 5)</span>
+          <div class="bar-track"><div class="bar-fill" style="width: 2.5%;"></div></div>
+          <span style="text-align: right;">0.346 ms</span>
+        </div>
+        <div class="bar-row">
+          <span><strong>max (Triple Seal)</strong></span>
+          <div class="bar-track"><div class="bar-fill red" style="width: 100%;"></div></div>
+          <span style="text-align: right;"><strong>154.192 ms</strong></span>
+        </div>
+      </div>
+
+      <div class="note-box">
+        <strong>Measured on:</strong> AMD Ryzen 7 PRO 3700U (4C/8T), 13.9 GB RAM, <code>rustc 1.97.1</code>,
+        portable <code>--release</code> (<code>opt-level=3</code>, <code>lto="fat"</code>, <code>codegen-units=1</code>).
+        <code>n=100</code> for encrypt/decrypt (and keygen on lite/compact/balanced), <code>n=5</code> for <code>max</code> keygen.
+        Full p95 and session numbers: <a href="./benchmark.html">Benchmarks →</a>.
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div><strong>QTala</strong> · Built by <a href="https://github.com/alaminnna">@alaminnna</a> · MIT OR Apache-2.0</div>
+      <div class="footer-links">
+        <a href="./index.html">Home</a>
+        <a href="./migrate.html">Migrate</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./benchmark.html">Benchmarks</a>
+        <a href="./public/llms.txt">llms.txt</a>
+      </div>
+    </div>
+  </footer>
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>

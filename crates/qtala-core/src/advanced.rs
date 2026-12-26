@@ -444,13 +444,22 @@ impl Session {
         init.push(suite);
         init.extend_from_slice(&session_id);
         init.extend_from_slice(&root);
-        let handshake = encrypt_with_options(
-            recipient_public,
-            &init,
-            EncryptOptions {
-                pad_to_bucket: true,
-            },
-        )?;
+        let handshake = if recipient_public.len() >= 10
+            && &recipient_public[..8] == b"QTALAPK1"
+            && matches!(
+                crate::levels::Level::from_suite(recipient_public[9]),
+                Some((l, _)) if l != crate::levels::Level::Max
+            ) {
+            crate::encrypt(recipient_public, &init)?
+        } else {
+            encrypt_with_options(
+                recipient_public,
+                &init,
+                EncryptOptions {
+                    pad_to_bucket: true,
+                },
+            )?
+        };
         init.zeroize();
         let session = Self::from_root(&root, session_id, suite, true);
         root.zeroize();

@@ -30,6 +30,12 @@ fn keypair(py: Python<'_>) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
     Ok((PyBytes::new(py, &kp.public).unbind(), PyBytes::new(py, &kp.secret).unbind()))
 }
 #[pyfunction]
+fn keypair_level(py: Python<'_>, level: &str) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+    let lvl = qtala_core::Level::parse(level).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let kp = qtala_core::keypair_with_level(lvl).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok((PyBytes::new(py, &kp.public).unbind(), PyBytes::new(py, &kp.secret).unbind()))
+}
+#[pyfunction]
 fn keypair_handle(py: Python<'_>) -> PyResult<(Py<PyBytes>, SecretKey)> {
     let kp = qtala_core::keypair().map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok((PyBytes::new(py, &kp.public).unbind(), SecretKey { secret: kp.secret.clone() }))
@@ -188,6 +194,7 @@ fn qtala(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SecretKey>()?;
     m.add_class::<Session>()?;
     m.add_function(wrap_pyfunction!(keypair, m)?)?;
+    m.add_function(wrap_pyfunction!(keypair_level, m)?)?;
     m.add_function(wrap_pyfunction!(keypair_handle, m)?)?;
     m.add_function(wrap_pyfunction!(encrypt, m)?)?;
     m.add_function(wrap_pyfunction!(encrypt_padded, m)?)?;

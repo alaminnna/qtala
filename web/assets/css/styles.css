@@ -812,9 +812,138 @@ td.num, th.num {
   transition: width 0.35s ease;
 }
 
+/* ---------- Smooth page entrance & Star button ---------- */
+@view-transition { navigation: auto; }
+
+main {
+  animation: pageIn 0.28s ease-out;
+}
+
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: var(--border);
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.star-btn:hover {
+  background: var(--ink);
+  color: var(--yellow);
+}
+
+.star-count {
+  padding-left: 6px;
+  border-left: 1px solid currentColor;
+}
+
+/* ---------- Difficulty Selector Slider ---------- */
+.level-slider-box {
+  border: var(--border);
+  background: var(--paper);
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+
+.level-slider-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.level-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 1px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--yellow);
+}
+
+.level-badge.warn {
+  background: var(--red);
+  color: #fff;
+  border-color: var(--red);
+}
+
+.level-range {
+  width: 100%;
+  accent-color: var(--red);
+  cursor: pointer;
+  height: 8px;
+}
+
+.level-ticks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  margin-top: 8px;
+  color: var(--ink-muted);
+}
+
+.level-ticks span:nth-child(2) { text-align: center; }
+.level-ticks span:nth-child(3) { text-align: center; }
+.level-ticks span:nth-child(4) { text-align: right; }
+.level-ticks span.active { color: var(--ink); font-weight: 700; }
+
+/* ---------- Horizontal Comparison Bars ---------- */
+.bar-chart {
+  border: var(--border);
+  background: var(--paper);
+  padding: 24px;
+  margin-top: 24px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 120px;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.bar-row:last-child { margin-bottom: 0; }
+
+.bar-track {
+  height: 22px;
+  border: 1px solid var(--ink);
+  background: var(--cream);
+  position: relative;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.5s ease;
+}
+
+.bar-fill.red { background: var(--red); }
+.bar-fill.yellow { background: var(--yellow); }
+
 @media (prefers-reduced-motion: reduce) {
+  main { animation: none; }
   .flow-pipe::after, .flow-node.pulse { animation: none; }
-  .lock-tile, .locks-progress-bar { transition: none; }
+  .lock-tile, .locks-progress-bar, .bar-fill { transition: none; }
 }
 
 @media (max-width: 860px) {
