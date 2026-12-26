@@ -9,7 +9,7 @@ description = "QTala WASM binding for npm"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-qtala-core = { path = "../qtala-core" }
+qtala-core = { path = "../qtala-core", default-features = false }
 wasm-bindgen = "0.2"
 zeroize = "1"
 getrandom = { version = "0.4", features = ["wasm_js"] }

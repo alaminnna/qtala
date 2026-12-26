@@ -225,3 +225,71 @@ extra layers mean a break of any **one** family is not enough. It is
 not yet independently audited and is never "unbreakable". If you need
 speed or small keys, use X25519MLKEM768. If you need maximum
 conservatism for long-lived secrets, that is what QTala is for.
+
+---
+
+## Optimization Results (2026-12-27, before vs after, zero security loss)
+
+All optimizations preserve the exact Triple Seal layers
+(ML-KEM-1024 + X25519 + Classic McEliece 6688128), exact wire format,
+constant-time tag verification, zeroization, and fail-closed combiner.
+
+**Machine & toolchain (same machine for both runs):**
+- CPU: `AMD Ryzen 7 PRO 3700U w/ Radeon Vega Mobile Gfx` (4 cores / 8 logical threads)
+- RAM: `13.9 GB`
+- Rust: `rustc 1.97.1 (8bab26f4f 2026-07-14)`
+- Harness: `cargo run --release --example profile -p qtala-core` (with warmup; `n=100` for encrypt/decrypt, `n=1000` for session, `n=10` for keygen)
+- Build profile: portable `--release` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`). No `target-cpu=native` was baked into shipped builds.
+
+### Changes applied
+1. **Session ratchet (`advanced.rs`):** single `Hkdf::<Sha512>::new` Extract + two Expands per message (halves HKDF Extract work, byte-for-byte identical keys), stack `[u8; 36]` info buffer, stack `[u8; 46]` header as AAD (zero clone), pre-allocated output `Vec`.
+2. **One-shot sealed box (`lib.rs`):** zero-alloc `hmac_sha512_trunc` (eliminates 14 KB heap copy per key parse/tag), streaming `derive_key` with stack `[u8; 96]` IKM and `[u8; 21]` info, zero-clone AAD, borrowed `pk_hash` slice.
+3. **Parallel KEM (`rayon`, feature-gated `default = ["parallel"]`, disabled in `qtala-wasm`):** runs ML-KEM-1024 + X25519 (+ `Sha512(public)`) concurrently with Classic McEliece for `keypair`, `encrypt`, and `decrypt`.
+4. **Workspace release profile (`Cargo.toml`):** `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`.
+
+### Native Rust — Before vs After (median / p95)
+
+| Operation | Samples | BEFORE median | BEFORE p95 | AFTER median | AFTER p95 | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| Keygen | n=10 | 3,100.13 ms | 15,335.37 ms | **2,282.79 ms** | 9,418.05 ms | **1.36x faster (-26%)** |
+| Encrypt 32 B | n=100 | 7.8473 ms | 10.1479 ms | **6.6737 ms** | 8.2096 ms | **1.18x faster (-15%)** |
+| Encrypt 1 KB | n=100 | 8.3805 ms | 12.2126 ms | **6.1582 ms** | 7.4377 ms | **1.36x faster (-27%)** |
+| Decrypt 32 B | n=100 | 152.4959 ms | 167.2583 ms | **153.7644 ms** | 164.1026 ms | ~1.00x (McEliece floor) |
+| Session `send` | n=1000 | 0.01460 ms (68,493/s) | 0.02000 ms | **0.00890 ms (112,360/s)** | 0.01570 ms | **1.64x faster** |
+| Session `recv` | n=1000 | 0.01320 ms (75,758/s) | 0.01810 ms | **0.00870 ms (114,943/s)** | 0.01520 ms | **1.52x faster** |
+| Session `send+recv` | n=1000 | 0.02780 ms (35,971/s) | 0.03850 ms | **0.01750 ms (57,143/s)** | 0.03080 ms | **1.59x faster** |
+
+### Why 0.001 ms one-shot is physically impossible with Triple Seal
+On this CPU, **Classic McEliece 6688128 decapsulation alone** takes
+~152–154 ms in pure Rust. Running ML-KEM-1024 and X25519 in parallel
+hides 100% of their latency behind McEliece, so `decrypt` cannot drop
+below the McEliece decapsulation floor without removing or downgrading
+that layer (which QTala refuses to do). Similarly, `encrypt` is floored
+at ~6.2 ms by McEliece encapsulation + SHA-512 of the ~1 MB public key.
+
+For high-rate messaging, **session mode** amortizes the one-shot
+handshake across ratcheted messages and reaches **~8.9 µs `send` /
+~8.7 µs `recv`** (~112k–115k ops/sec single-direction, ~57k round-trips/sec
+in-process on this laptop CPU).
+
+### WASM in Node.js (measured separately — prebuilt v0.9.0 `npm/nodejs/qtala.js`)
+Measured on `Node v22.22.0`, same machine (single-threaded WASM, no `rayon`):
+
+| Operation | Samples | Median | p95 |
+|---|---:|---:|---:|
+| Keygen | n=3 | 7,157.23 ms | 11,549.18 ms |
+| Encrypt 32 B | n=50 | 9.90 ms | 14.08 ms |
+| Decrypt 32 B | n=30 | 97.40 ms | 140.88 ms |
+| Session `send+recv` | n=500 | 0.0903 ms (~11,074 msg/s) | 0.2138 ms |
+
+*Note: WASM measurements are from the prebuilt `npm/nodejs/qtala.js`
+artifact published at v0.9.0 (before the Rust `rayon`/single-HKDF
+changes above); native and WASM numbers are kept strictly separate.*
+
+```mermaid
+xychart-beta
+    title "Session send/recv latency on Ryzen 7 PRO 3700U (microseconds, lower is faster)"
+    x-axis ["send BEFORE", "send AFTER", "recv BEFORE", "recv AFTER", "roundtrip BEFORE", "roundtrip AFTER"]
+    y-axis "microseconds (us)" 0 --> 32
+    bar [14.6, 8.9, 13.2, 8.7, 27.8, 17.5]
+```

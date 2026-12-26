@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "QTala core: triple-hybrid post-quantum encryption composition"
 
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
 [dependencies]
 ml-kem = { version = "0.3", features = ["getrandom", "zeroize"] }
 x25519-dalek = { version = "3", features = ["static_secrets", "getrandom"] }
@@ -18,3 +22,4 @@ getrandom = "0.4"
 rand08 = { package = "rand", version = "0.8", features = ["getrandom"] }
 ml-dsa = { version = "0.1", features = ["zeroize"] }
 ed25519-dalek = { version = "3", features = ["rand_core"] }
+rayon = { version = "1", optional = true }

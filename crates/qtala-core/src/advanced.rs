@@ -486,10 +486,19 @@ impl Session {
     }
 
     fn ratchet(chain: &mut [u8; 32], counter: u64) -> [u8; 32] {
-        let mut info = b"QTala v1 session message key".to_vec();
-        info.extend_from_slice(&counter.to_le_bytes());
-        let msg_key = hkdf32(&[], chain, &info);
-        let next = hkdf32(&[], chain, b"QTala v1 session chain next");
+        // Single HKDF-SHA512 Extract + two Expands (half the SHA-512 work),
+        // stack-allocated info buffer (zero heap allocation). Byte-for-byte
+        // identical keys to the original two-call derivation.
+        let mut info = [0u8; 36];
+        info[..28].copy_from_slice(b"QTala v1 session message key");
+        info[28..36].copy_from_slice(&counter.to_le_bytes());
+        let hk = Hkdf::<Sha512>::new(Some(&[]), chain);
+        let mut msg_key = [0u8; 32];
+        hk.expand(&info, &mut msg_key)
+            .expect("32-byte HKDF output is valid");
+        let mut next = [0u8; 32];
+        hk.expand(b"QTala v1 session chain next", &mut next)
+            .expect("32-byte HKDF output is valid");
         chain.zeroize();
         *chain = next;
         msg_key
@@ -504,14 +513,14 @@ impl Session {
         self.send_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
         let mut nonce = [0u8; 12];
         os_random(&mut nonce)?;
-        let mut out = Vec::new();
-        out.extend_from_slice(b"QTALAMSG");
-        out.push(VERSION);
-        out.push(self.suite);
-        out.extend_from_slice(&self.session_id);
-        out.extend_from_slice(&counter.to_le_bytes());
-        out.extend_from_slice(&nonce);
-        let aad = out.clone();
+        // Stack-allocated 46-byte header avoids cloning AAD on the heap.
+        let mut header = [0u8; 46];
+        header[..8].copy_from_slice(b"QTALAMSG");
+        header[8] = VERSION;
+        header[9] = self.suite;
+        header[10..26].copy_from_slice(&self.session_id);
+        header[26..34].copy_from_slice(&counter.to_le_bytes());
+        header[34..46].copy_from_slice(&nonce);
         let ct = match self.suite {
             SESSION_SUITE_AES => Aes256Gcm::new_from_slice(&key)
                 .map_err(|_| Error::InvalidKey)?
@@ -519,7 +528,7 @@ impl Session {
                     (&nonce).into(),
                     Payload {
                         msg: message,
-                        aad: &aad,
+                        aad: &header,
                     },
                 ),
             _ => ChaCha20Poly1305::new_from_slice(&key)
@@ -528,12 +537,14 @@ impl Session {
                     (&nonce).into(),
                     Payload {
                         msg: message,
-                        aad: &aad,
+                        aad: &header,
                     },
                 ),
         }
         .map_err(|_| Error::DecryptionFailed)?;
         key.zeroize();
+        let mut out = Vec::with_capacity(46 + ct.len());
+        out.extend_from_slice(&header);
         out.extend_from_slice(&ct);
         Ok(out)
     }
