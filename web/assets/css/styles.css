@@ -622,10 +622,210 @@ td.num, th.num {
 }
 
 /* ---------- Responsive ---------- */
+/* ---------- Custom Animated Diagrams (no GIFs) ---------- */
+.anim-stage {
+  border: var(--border);
+  background: var(--paper);
+  padding: 28px;
+  margin-top: 24px;
+}
+
+.flow-grid {
+  display: grid;
+  grid-template-columns: 1fr 70px 1fr 70px 1fr;
+  align-items: center;
+  gap: 0;
+}
+
+.flow-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.flow-node {
+  border: var(--border);
+  background: var(--cream);
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  position: relative;
+}
+
+.flow-node strong {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.98rem;
+  margin-bottom: 2px;
+}
+
+.flow-node.combiner {
+  background: var(--yellow);
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.flow-node.output {
+  background: var(--ink);
+  color: var(--cream);
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.flow-node.output strong { color: var(--yellow); }
+
+.flow-pipe {
+  height: 2px;
+  background: var(--ink);
+  position: relative;
+  overflow: visible;
+}
+
+.flow-pipe::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--red);
+  border: 1px solid var(--ink);
+  animation: packetMove 2.2s linear infinite;
+}
+
+.flow-pipe.delay-1::after { animation-delay: 0.6s; }
+
+@keyframes packetMove {
+  0% { left: 0; opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { left: calc(100% - 10px); opacity: 0; }
+}
+
+.flow-node.pulse {
+  animation: nodePulse 2.2s ease-in-out infinite;
+}
+
+@keyframes nodePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
+}
+
+/* Three Locks Closing Animation */
+.locks-stage {
+  border: var(--border);
+  background: var(--cream);
+  padding: 28px;
+  margin-top: 24px;
+}
+
+.locks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.locks-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.2fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.lock-tile {
+  border: var(--border);
+  background: var(--paper);
+  padding: 18px 14px;
+  text-align: center;
+  transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.lock-tile .lock-sym {
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.lock-tile .lock-name {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  margin-top: 4px;
+}
+
+.lock-tile .lock-state {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--cream);
+}
+
+.lock-tile.locked {
+  background: var(--yellow);
+  transform: translateY(-2px);
+}
+
+.lock-tile.locked .lock-state {
+  background: var(--ink);
+  color: var(--yellow);
+}
+
+.lock-tile.sealed-final {
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.lock-tile.sealed-final.locked {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.lock-tile.sealed-final.locked .lock-sym { color: var(--yellow); }
+.lock-tile.sealed-final.locked .lock-state {
+  background: var(--red);
+  color: #fff;
+  border-color: var(--red);
+}
+
+.locks-progress {
+  height: 6px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  margin-top: 18px;
+  overflow: hidden;
+}
+
+.locks-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--red);
+  transition: width 0.35s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-pipe::after, .flow-node.pulse { animation: none; }
+  .lock-tile, .locks-progress-bar { transition: none; }
+}
+
 @media (max-width: 860px) {
-  .hero-grid, .tiles-grid, .demo-grid, .docs-grid {
+  .hero-grid, .tiles-grid, .demo-grid, .docs-grid, .locks-row {
     grid-template-columns: 1fr;
   }
+  .flow-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .flow-pipe { display: none; }
   .metrics-row {
     grid-template-columns: repeat(2, 1fr);
   }
