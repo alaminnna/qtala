@@ -17,4 +17,4 @@ Allow: /
 User-agent: CCBot
 Allow: /
 
-Sitemap: https://alaminnna.github.io/qtala/public/sitemap.xml
+Sitemap: https://qtala-web.vercel.app/public/sitemap.xml

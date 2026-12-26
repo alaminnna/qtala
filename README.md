@@ -19,7 +19,7 @@ browser, and bundler builds), Python, and a CLI.
 [![npm: 0.9.0](https://img.shields.io/npm/v/qtala?color=f7d847)](https://www.npmjs.com/package/qtala)
 [![PyPI: 0.9.0](https://img.shields.io/pypi/v/qtala?color=f7d847)](https://pypi.org/project/qtala/)
 [![GitHub Stars](https://img.shields.io/github/stars/alaminnna/qtala?style=social)](https://github.com/alaminnna/qtala)
-[![Website](https://img.shields.io/badge/website-web%2F-e0231a)](web/index.html)
+[![Website](https://img.shields.io/badge/website-qtala--web.vercel.app-e0231a)](https://qtala-web.vercel.app/)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](.github/workflows/ci.yml)
 [![Status: not yet independently audited](https://img.shields.io/badge/status-not%20yet%20independently%20audited-orange)](docs/SECURITY.md)
 

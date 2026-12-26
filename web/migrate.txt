@@ -1,0 +1,71 @@
+You are migrating this codebase's encryption to QTala v0.10.0
+(post-quantum encryption with selectable difficulty levels — default is MAX:
+ML-KEM-1024 + X25519 + Classic McEliece 6688128, HKDF-SHA512 combiner,
+AES-256-GCM or ChaCha20-Poly1305 AEAD).
+
+Package coordinates:
+- JavaScript / TypeScript: npm install qtala  (version 0.10.0; browser uses `qtala/web` + `await init()`)
+- Python: pip install qtala                   (version 0.10.0)
+- Rust: qtala = "0.10"
+
+Docs: https://qtala-web.vercel.app/docs.html
+AI summary: https://qtala-web.vercel.app/public/llms.txt
+Repo: https://github.com/alaminnna/qtala
+
+STRICT RULES:
+- Never claim QTala is "unbreakable" or "fastest".
+- Default security level is ALWAYS `max` unless a clear constraint justifies another level.
+- v0.10.0 has NOT been independently externally audited yet — warn the owner plainly.
+- Never log, print, commit, or hardcode secret keys, seeds, or passphrases.
+- DO NOT touch password hashing (bcrypt, scrypt, Argon2, PBKDF2). Leave it unchanged.
+
+TASKS — DO THESE IN ORDER:
+
+1. AUDIT every existing encryption & signing usage in this project:
+   - Find AES (GCM/CBC/CTR), ChaCha20-Poly1305, RSA, ECDH/X25519, libsodium/NaCl,
+     WebCrypto (`crypto.subtle`), Node `crypto`, Python `cryptography`/`PyNaCl`,
+     Rust `aes-gcm`/`ring`/`rsa`, and asymmetric/JWT signing.
+   - EXCLUDE password hashing (bcrypt, scrypt, Argon2, PBKDF2). List them as "excluded (kept)".
+
+2. THINK AND AUTO-SELECT THE RIGHT QTALA DIFFICULTY LEVEL FOR EACH USE CASE
+   (and state your reasoning explicitly in your report):
+   - Archives, backups, high-value secrets, long-lived data, default  -> `max`
+     (ML-KEM-1024 + X25519 + Classic McEliece 6688128, ~1 MB pubkey, Cat 5, 3 families; decrypt ~87–154 ms)
+   - Chat / real-time messaging / high-rate APIs                      -> `balanced` or `max` Session mode
+     (one handshake, then 62 B overhead per message, ~57k round-trips/s native Rust)
+   - Constrained devices, IoT, small QR codes, tight HTTP headers     -> `compact`
+     (ML-KEM-768 + X25519, ~1.2 KB pubkey, Cat 3, quantum-resistant)
+   - Legacy / extreme tiny-MTU links ONLY where PQC cannot fit        -> `lite`
+     (X25519 only, 32 B pubkey — **NOT quantum-safe! Emit a loud warning.**)
+
+   API:
+   - Rust: `keypair_with_level(Level::Max | Level::Balanced | Level::Compact | Level::Lite)`
+   - JS/TS & Python: `keypair()` (defaults to `max`) or `keypair_level("balanced" | "compact" | "lite" | "max")`
+   - `encrypt()` / `decrypt()` and `Session::initiate()` / `Session::accept()` auto-detect the level from the header!
+   - Sender identity matters? Use `encrypt_authenticated` / `decrypt_authenticated` (ML-DSA-87 + Ed25519).
+
+3. REPLACE cleanly:
+   - Keep existing function signatures and behavior where possible.
+   - Handle key storage (0600 file / KMS / `wrap_secret()` with high-entropy passphrase),
+     serialization, and fail-closed error handling (never fall back to plaintext or weaker crypto).
+   - Prefer opaque secret handles (`kp.take_secret_handle()` in JS/TS, `keypair_handle()` in Python).
+   - Verify out-of-band public keys with `fingerprint(public)` (SHA-512).
+   - Bind purpose/record type via `encrypt_with_context` / `decrypt_with_context`.
+
+4. VERIFY:
+   - Run the project's test suite.
+   - Add and run a QTala round-trip test (keypair -> encrypt -> decrypt + tamper + wrong-key)
+     for every replaced path and chosen level.
+   - Confirm no secret keys are logged or hardcoded.
+
+5. REPORT:
+   - File-by-file summary of every change.
+   - For EACH replaced usage: which QTala level you chose and WHY.
+   - Password hashing / legacy paths left untouched.
+   - Exact test commands and pass/fail results.
+   - Honest warnings:
+     * `max` pubkeys are ~1 MB; one-shot decrypt ~87–154 ms depending on CPU
+     * `lite` is NOT quantum-safe
+     * Use Session mode for high-rate messaging
+     * v0.10.0 is NOT yet independently externally audited
+     * Never claim "unbreakable"
