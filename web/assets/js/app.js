@@ -236,10 +236,62 @@ function setupLocksAnimation() {
   }
 }
 
+// ---------- GitHub Star Count (graceful fallback if private/offline) ----------
+async function loadGitHubStars() {
+  const els = document.querySelectorAll("[data-gh-stars]");
+  if (!els.length) return;
+  try {
+    const res = await fetch("https://api.github.com/repos/alaminnna/qtala");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (typeof data.stargazers_count === "number") {
+      els.forEach((el) => { el.textContent = String(data.stargazers_count); });
+    }
+  } catch {
+    // Keep default "GitHub" label when offline or private repo.
+  }
+}
+
+// ---------- Difficulty Selector Slider ----------
+const LEVEL_INFO = [
+  { key: "lite", name: "Lite", badge: "NOT QUANTUM-SAFE", warn: true, pub: "32 B + 10 B hdr", desc: "X25519 only. Tiny keys for legacy links only." },
+  { key: "compact", name: "Compact", badge: "NIST CAT 3 · PQC", warn: false, pub: "~1.2 KB", desc: "ML-KEM-768 + X25519 hybrid. Good for IoT / tight headers." },
+  { key: "balanced", name: "Balanced", badge: "NIST CAT 5 · PQC", warn: false, pub: "~1.6 KB", desc: "ML-KEM-1024 + X25519 hybrid. Strong, compact post-quantum." },
+  { key: "max", name: "Max (Default)", badge: "TRIPLE SEAL · CAT 5 · 3 FAMILIES", warn: false, pub: "1,046,610 B (~1 MB)", desc: "ML-KEM-1024 + X25519 + Classic McEliece 6688128. Maximum conservatism." },
+];
+
+function setupLevelSlider() {
+  const slider = document.getElementById("level-slider");
+  if (!slider) return;
+  const nameEl = document.getElementById("lvl-name");
+  const badgeEl = document.getElementById("lvl-badge");
+  const sizeEl = document.getElementById("lvl-size");
+  const descEl = document.getElementById("lvl-desc");
+  const ticks = Array.from(document.querySelectorAll("[data-level-tick]"));
+
+  function update() {
+    const idx = Math.max(0, Math.min(3, Number(slider.value)));
+    const info = LEVEL_INFO[idx];
+    if (nameEl) nameEl.textContent = info.name;
+    if (badgeEl) {
+      badgeEl.textContent = info.badge;
+      badgeEl.className = "level-badge" + (info.warn ? " warn" : "");
+    }
+    if (sizeEl) sizeEl.textContent = info.pub;
+    if (descEl) descEl.textContent = info.desc;
+    ticks.forEach((t, i) => t.classList.toggle("active", i === idx));
+  }
+
+  slider.addEventListener("input", update);
+  update();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   setupCopyButtons();
   setupTabs();
   setupLocksAnimation();
+  setupLevelSlider();
   setupDemo();
   loadMigratePrompt();
+  loadGitHubStars();
 });

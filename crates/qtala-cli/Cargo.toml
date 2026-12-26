@@ -8,5 +8,5 @@ description = "QTala command-line file encryption"
 name = "qtala"
 path = "src/main.rs"
 [dependencies]
-qtala-core = { version = "0.9.0", path = "../qtala-core" }
+qtala-core = { version = "0.10.0", path = "../qtala-core" }
 zeroize = "1"

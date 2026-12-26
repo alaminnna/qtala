@@ -500,6 +500,23 @@ fn encrypt_ctx(
     if message.len() > MAX_MESSAGE_LEN {
         return Err(Error::InvalidFormat);
     }
+    // Auto-detect difficulty level from public key header.
+    // Max (0x01/0x02) uses the existing Triple Seal wire format unchanged.
+    if public.len() >= 10 && &public[..8] == b"QTALAPK1" {
+        if let Some((level, use_chacha)) = levels::Level::from_suite(public[9]) {
+            if level != levels::Level::Max {
+                if opts.pad_to_bucket {
+                    let total = bucket_len(message.len());
+                    let mut f = Vec::with_capacity(total);
+                    f.extend_from_slice(&(message.len() as u32).to_le_bytes());
+                    f.extend_from_slice(message);
+                    f.resize(total, 0);
+                    return levels::encrypt_leveled(public, &f, context, level, use_chacha);
+                }
+                return levels::encrypt_leveled(public, message, context, level, use_chacha);
+            }
+        }
+    }
     let pk = parse_public(public)?;
     // Validate Layer 1 & Layer 3 lengths before spawning parallel work.
     if pk.mc_pk.len() != classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES {
@@ -626,6 +643,15 @@ pub fn decrypt_with_context(secret: &[u8], context: &[u8], ciphertext: &[u8]) ->
 fn decrypt_ctx(secret: &[u8], ciphertext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
     if ciphertext.len() > MAX_CIPHERTEXT_LEN {
         return Err(Error::InvalidFormat);
+    }
+    // Auto-detect difficulty level from ciphertext header.
+    // Max (0x01/0x02) and legacy v1 blobs use the existing Triple Seal parser unchanged.
+    if ciphertext.len() >= 10 && &ciphertext[..8] == b"QTALACT1" {
+        if let Some((level, use_chacha)) = levels::Level::from_suite(ciphertext[9]) {
+            if level != levels::Level::Max {
+                return levels::decrypt_leveled(secret, ciphertext, context, level, use_chacha);
+            }
+        }
     }
     let sk = parse_secret(secret)?;
     let mut r = Reader {
@@ -807,9 +833,15 @@ mod tests {
 }
 
 pub mod advanced;
+pub mod levels;
 pub use advanced::{
     decrypt_authenticated, encrypt_authenticated, encrypt_authenticated_with_options,
     identity_keypair, sign, upgrade_identity_secret_blob, verify, IdentityKeypair, Session,
+};
+pub use levels::{
+    detect_level, keypair_with_level, keypair_with_level_and_suite, Level, SUITE_BALANCED_AES,
+    SUITE_BALANCED_CHACHA, SUITE_COMPACT_AES, SUITE_COMPACT_CHACHA, SUITE_LITE_AES,
+    SUITE_LITE_CHACHA,
 };
 
 /// SHA-512 fingerprint of a public key blob, for out-of-band

@@ -64,13 +64,13 @@
         <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.9.0</small></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#layers">Layers</a>
-        <a href="#demo">Live Demo</a>
-        <a href="#benchmarks">Benchmarks</a>
-        <a href="#install">Install</a>
-        <a href="#migrate">Migrate with AI</a>
+        <a href="./index.html" style="color: var(--red); font-weight: 700;">Home</a>
+        <a href="./levels.html">Levels</a>
+        <a href="./migrate.html">Migrate</a>
         <a href="./docs.html">Docs</a>
-        <a href="#faq">FAQ</a>
+        <a href="./benchmark.html">Benchmarks</a>
+        <a href="./faq.html">FAQ</a>
+        <a class="star-btn" href="https://github.com/alaminnna/qtala" target="_blank" rel="noopener noreferrer">★ Star <span class="star-count" data-gh-stars>GitHub</span></a>
       </nav>
     </div>
   </header>
@@ -255,6 +255,29 @@
         </div>
 
         <div class="demo-panel">
+          <div class="level-slider-box">
+            <div class="level-slider-top">
+              <div>
+                <strong id="lvl-name" style="font-size: 1.05rem;">Max (Default)</strong>
+                <span id="lvl-badge" class="level-badge" style="margin-left: 8px;">TRIPLE SEAL · CAT 5 · 3 FAMILIES</span>
+              </div>
+              <span style="font-family: var(--font-mono); font-size: 0.85rem;">Public key: <strong id="lvl-size">1,046,610 B (~1 MB)</strong></span>
+            </div>
+            <input id="level-slider" class="level-range" type="range" min="0" max="3" step="1" value="3" aria-label="QTala difficulty level selector">
+            <div class="level-ticks">
+              <span data-level-tick="0">Lite (32 B)</span>
+              <span data-level-tick="1">Compact (1.2 KB)</span>
+              <span data-level-tick="2">Balanced (1.6 KB)</span>
+              <span data-level-tick="3" class="active">Max (1 MB)</span>
+            </div>
+            <p id="lvl-desc" style="margin: 10px 0 0; font-size: 0.88rem; color: var(--ink-muted);">
+              ML-KEM-1024 + X25519 + Classic McEliece 6688128. Maximum conservatism.
+            </p>
+            <p style="margin: 6px 0 0; font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted);">
+              Live browser WASM demo runs the <strong>Max (Triple Seal)</strong> build (<code>qtala/web</code>). See <a href="./levels.html">all 4 levels compared →</a>
+            </p>
+          </div>
+
           <div id="demo-status" class="demo-status">Scroll here or click Generate Keypair to load WASM (610 KB).</div>
 
           <div class="demo-actions">

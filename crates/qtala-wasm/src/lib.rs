@@ -38,6 +38,14 @@ pub fn keypair() -> Result<Keypair, JsError> {
     let kp = qtala_core::keypair().map_err(|e| JsError::new(&e.to_string()))?;
     Ok(Keypair { public: kp.public.clone(), secret: kp.secret.clone() })
 }
+/// Generate a keypair for a difficulty level: "lite", "compact", "balanced", or "max" (default).
+/// "lite" is X25519 only and is NOT quantum-safe.
+#[wasm_bindgen]
+pub fn keypair_level(level: &str) -> Result<Keypair, JsError> {
+    let lvl = qtala_core::Level::parse(level).map_err(|e| JsError::new(&e.to_string()))?;
+    let kp = qtala_core::keypair_with_level(lvl).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(Keypair { public: kp.public.clone(), secret: kp.secret.clone() })
+}
 #[wasm_bindgen]
 pub fn encrypt(public: &[u8], message: &[u8]) -> Result<Vec<u8>, JsError> {
     qtala_core::encrypt(public, message).map_err(|e| JsError::new(&e.to_string()))

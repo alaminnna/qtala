@@ -1,11 +1,13 @@
-# QTala v0.9.0
+# QTala v0.10.0
 
 > Maximum-security triple-hybrid post-quantum encryption. Three locks. One message.
-> ML-KEM-1024 (FIPS 203 Category 5) + X25519 (RFC 7748) + Classic McEliece 6688128,
-> combined with HKDF-SHA512 and full transcript binding, protecting AES-256-GCM
-> or ChaCha20-Poly1305 AEAD.
+> Selectable difficulty levels — default is ALWAYS `max`:
+> - `lite` (0x21/0x22): X25519 only, 42 B pubkey — NOT quantum-safe (0.066 ms keygen, 0.247 ms enc, 0.197 ms dec)
+> - `compact` (0x23/0x24): ML-KEM-768 + X25519, 1,230 B pubkey, NIST Cat 3 (0.137 ms keygen, 0.334 ms enc, 0.301 ms dec)
+> - `balanced` (0x25/0x26): ML-KEM-1024 + X25519, 1,614 B pubkey, NIST Cat 5 (0.170 ms keygen, 0.368 ms enc, 0.346 ms dec)
+> - `max` (default, 0x01/0x02): ML-KEM-1024 + X25519 + Classic McEliece 6688128, 1,046,610 B pubkey, Cat 5, 3 families
 
-- Version: 0.9.0 (NOT yet independently externally audited; not 1.0)
+- Version: 0.10.0 (NOT yet independently externally audited; not 1.0)
 - License: MIT OR Apache-2.0
 - Author: Al A Min (@alaminnna)
 - Repository: https://github.com/alaminnna/qtala

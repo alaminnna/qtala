@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "qtala"
-version = "0.9.0"
+version = "0.10.0"
 description = "QTala: maximum-security triple-hybrid post-quantum encryption (ML-KEM-1024 + X25519 + Classic McEliece)"
 readme = "README.md"
 requires-python = ">=3.8"

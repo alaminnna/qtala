@@ -13,11 +13,13 @@
 feeding an authenticated message layer, in Rust, npm (WASM: Node.js,
 browser, and bundler builds), Python, and a CLI.
 
-[![Version: v0.9.0](https://img.shields.io/badge/version-v0.9.0-f7d847)](CHANGELOG.md)
+[![Version: v0.10.0](https://img.shields.io/badge/version-v0.10.0-f7d847)](CHANGELOG.md)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](LICENSE-MIT)
 [![Rust core](https://img.shields.io/badge/core-Rust-dea584)](crates/qtala-core)
-[![npm: planned](https://img.shields.io/badge/npm-planned-lightgrey)](#installation)
-[![PyPI: planned](https://img.shields.io/badge/PyPI-planned-lightgrey)](#installation)
+[![npm: 0.9.0](https://img.shields.io/npm/v/qtala?color=f7d847)](https://www.npmjs.com/package/qtala)
+[![PyPI: 0.9.0](https://img.shields.io/pypi/v/qtala?color=f7d847)](https://pypi.org/project/qtala/)
+[![GitHub Stars](https://img.shields.io/github/stars/alaminnna/qtala?style=social)](https://github.com/alaminnna/qtala)
+[![Website](https://img.shields.io/badge/website-web%2F-e0231a)](web/index.html)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](.github/workflows/ci.yml)
 [![Status: not yet independently audited](https://img.shields.io/badge/status-not%20yet%20independently%20audited-orange)](docs/SECURITY.md)
 
@@ -71,6 +73,21 @@ other:
 Plus: detached hybrid `sign()`/`verify()` with an identity keypair,
 context-bound encryption (`encrypt_with_context()`), bucket padding,
 and a `fingerprint()` helper for out-of-band public-key verification.
+
+### Selectable difficulty levels (v0.10.0)
+
+Default is always **`max`** (Triple Seal). Smaller profiles use distinct suite IDs;
+`encrypt()`, `decrypt()`, and `Session` auto-detect the level from the header, and
+legacy v0.9.0 / v0.1.0 ciphertexts still decrypt unchanged.
+
+| Level | Algorithms | Quantum-safe? | Public key | Keygen med. | Decrypt 32B med. |
+|---|---|---|---:|---:|---:|
+| `lite` (`0x21`/`0x22`) | X25519 only | **No — NOT quantum-safe** | 42 B | 0.066 ms | 0.197 ms |
+| `compact` (`0x23`/`0x24`) | ML-KEM-768 + X25519 | Yes (Cat 3) | 1,230 B | 0.137 ms | 0.301 ms |
+| `balanced` (`0x25`/`0x26`) | ML-KEM-1024 + X25519 | Yes (Cat 5) | 1,614 B | 0.170 ms | 0.346 ms |
+| **`max` (default, `0x01`/`0x02`)** | **ML-KEM-1024 + X25519 + Classic McEliece 6688128** | **Yes (Cat 5, 3 families)** | **1,046,610 B** | **1,732.08 ms** | **154.192 ms** |
+
+*(Measured on AMD Ryzen 7 PRO 3700U, 4C/8T, `rustc 1.97.1`, portable `--release` with `opt-level=3`, `lto="fat"`, `codegen-units=1`. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for p95 and separate WASM numbers.)*
 
 ### Why three locks?
 

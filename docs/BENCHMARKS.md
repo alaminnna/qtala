@@ -293,3 +293,14 @@ xychart-beta
     y-axis "microseconds (us)" 0 --> 32
     bar [14.6, 8.9, 13.2, 8.7, 27.8, 17.5]
 ```
+
+### All 4 difficulty levels (v0.10.0, `bench_levels`, same machine)
+
+| Level | Quantum-safe? | Pubkey | Secret v2 | CT ovh | Keygen med (p95) | Encrypt 32B med (p95) | Decrypt 32B med (p95) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `lite` (`0x21`/`0x22`) | **No** (X25519 only) | 42 B | 74 B | 135 B | 0.066 (0.068) ms | 0.247 (0.387) ms | 0.197 (0.290) ms |
+| `compact` (`0x23`/`0x24`) | Yes (Cat 3) | 1,230 B | 142 B | 1,227 B | 0.137 (0.222) ms | 0.334 (0.488) ms | 0.301 (0.478) ms |
+| `balanced` (`0x25`/`0x26`) | Yes (Cat 5) | 1,614 B | 142 B | 1,707 B | 0.170 (0.248) ms | 0.368 (0.536) ms | 0.346 (0.572) ms |
+| **`max` (default, `0x01`/`0x02`)** | Yes (Cat 5, 3 families) | 1,046,610 B | 14,078 B | 1,919 B | 1,732.08 (4,835.53) ms | 9.257 (15.666) ms | 154.192 (172.236) ms |
+
+`n=100` for encrypt/decrypt (and keygen on `lite`/`compact`/`balanced`), `n=5` for `max` keygen.

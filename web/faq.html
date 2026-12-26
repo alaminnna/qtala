@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ — QTala v0.10.0 Post-Quantum Encryption</title>
+  <meta name="description" content="Honest answers about QTala v0.10.0: difficulty levels, ~1 MB public keys, decrypt latency, audit status, and why no honest library claims unbreakable.">
+  <link rel="canonical" href="https://alaminnna.github.io/qtala/faq.html">
+  <link rel="icon" href="./public/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html">
+        <span class="brand-tile" aria-hidden="true">QT</span>
+        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.10.0</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./index.html">Home</a>
+        <a href="./levels.html">Levels</a>
+        <a href="./migrate.html">Migrate</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./benchmark.html">Benchmarks</a>
+        <a href="./faq.html" style="color: var(--red); font-weight: 700;">FAQ</a>
+        <a class="star-btn" href="https://github.com/alaminnna/qtala" target="_blank" rel="noopener noreferrer">★ Star <span class="star-count" data-gh-stars>GitHub</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="section" style="min-height: 75vh;">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="section-kicker">Honest Answers</div>
+        <h1>Frequently asked questions</h1>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>Is QTala "unbreakable"?</summary>
+          <div class="faq-body">No. No honest cryptographic library claims "unbreakable." At default <code>max</code> (Triple Seal), breaking QTala must require breaking three unrelated mathematical problems at once: module lattices (ML-KEM-1024), elliptic curves (X25519), and error-correcting codes (Classic McEliece 6688128).</div>
+        </details>
+        <details class="faq-item">
+          <summary>What are the 4 difficulty levels?</summary>
+          <div class="faq-body">
+            <code>lite</code> (X25519 only, 32 B key, <strong>NOT quantum-safe</strong>),
+            <code>compact</code> (ML-KEM-768 + X25519, ~1.2 KB, NIST Cat 3),
+            <code>balanced</code> (ML-KEM-1024 + X25519, ~1.6 KB, NIST Cat 5), and
+            <code>max</code> (default Triple Seal: ML-KEM-1024 + X25519 + Classic McEliece 6688128, ~1 MB key, Cat 5, 3 math families).
+            <code>encrypt()</code>, <code>decrypt()</code>, and <code>Session</code> auto-detect the level from the header.
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>Why is the default <code>max</code> public key ~1 MB?</summary>
+          <div class="faq-body">Because of Classic McEliece 6688128 (1,046,528 bytes). That is the deliberate price of a code-based lock that has resisted cryptanalysis since 1978. Use <code>balanced</code> (~1.6 KB) or <code>compact</code> (~1.2 KB) when 1 MB keys cannot fit.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Do old v0.9.0 / v0.1.0 ciphertexts still decrypt?</summary>
+          <div class="faq-body">Yes. <code>max</code> keeps the exact suites <code>0x01</code>/<code>0x02</code> wire format unchanged, and the fixed format test vector in <code>tests/vectors/qtala-v1.json</code> continues to pass.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Should I use v0.10.0 for sensitive production data?</summary>
+          <div class="faq-body">Not yet. QTala v0.10.0 has not had an independent external security audit. It is published for evaluation, experimentation, and review.</div>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div><strong>QTala</strong> · Built by <a href="https://github.com/alaminnna">@alaminnna</a> · MIT OR Apache-2.0</div>
+      <div class="footer-links">
+        <a href="./index.html">Home</a>
+        <a href="./levels.html">Levels</a>
+        <a href="./migrate.html">Migrate</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./public/llms.txt">llms.txt</a>
+      </div>
+    </div>
+  </footer>
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>

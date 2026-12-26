@@ -4,7 +4,7 @@ members = ["crates/qtala-core", "crates/qtala", "crates/qtala-cli"]
 exclude = ["crates/qtala-wasm", "crates/qtala-python"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 
