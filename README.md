@@ -549,6 +549,15 @@ contributions follow stricter rules than a typical library:
 - Security vulnerabilities: report privately first — see
   [docs/SECURITY.md](docs/SECURITY.md). Do not open a public issue.
 
+## Author
+
+Built by **Al A Min ([@alaminnna](https://github.com/alaminnna))** — Dhaka, Bangladesh.
+- Personal site: [alaminnna.ami.bd](https://alaminnna.ami.bd)
+- QTala live demo & docs: [qtala.vercel.app](https://qtala.vercel.app)
+- npm: [npmjs.com/package/qtala](https://www.npmjs.com/package/qtala)
+- PyPI: [pypi.org/project/qtala](https://pypi.org/project/qtala/)
+- GitHub: [github.com/alaminnna/qtala](https://github.com/alaminnna/qtala)
+
 ## License
 
 Licensed under either of

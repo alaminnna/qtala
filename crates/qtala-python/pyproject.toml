@@ -9,7 +9,7 @@ description = "QTala: maximum-security triple-hybrid post-quantum encryption (ML
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT OR Apache-2.0" }
-authors = [{ name = "Al A Min" }]
+authors = [{ name = "Al A Min (@alaminnna)" }]
 keywords = ["post-quantum", "encryption", "ml-kem", "x25519", "classic-mceliece", "cryptography"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -21,9 +21,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/alaminnna/qtala"
+Homepage = "https://qtala.vercel.app"
 Repository = "https://github.com/alaminnna/qtala"
 Issues = "https://github.com/alaminnna/qtala/issues"
+Author = "https://alaminnna.ami.bd"
 
 [tool.maturin]
 module-name = "qtala"
