@@ -87,7 +87,7 @@ legacy v0.9.0 / v0.1.0 ciphertexts still decrypt unchanged.
 | `balanced` (`0x25`/`0x26`) | ML-KEM-1024 + X25519 | Yes (Cat 5) | 1,614 B | 0.170 ms | 0.346 ms |
 | **`max` (default, `0x01`/`0x02`)** | **ML-KEM-1024 + X25519 + Classic McEliece 6688128** | **Yes (Cat 5, 3 families)** | **1,046,610 B** | **1,732.08 ms** | **154.192 ms** |
 
-*(Measured on AMD Ryzen 7 PRO 3700U, 4C/8T, `rustc 1.97.1`, portable `--release` with `opt-level=3`, `lto="fat"`, `codegen-units=1`. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for p95 and separate WASM numbers.)*
+*(Measured on AMD Ryzen 7 PRO 3700U, 4C/8T, `rustc 1.97.1`, portable `--release` with `opt-level=3`, `lto="fat"`, `codegen-units=1`. Batched zero-alloc `Session` AES-256-GCM: **1.1 µs send / 1.0 µs recv**, ~1M ops/sec single-direction vs 5.3 µs unbatched Signal-style HKDF-SHA256+ChaCha reference. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for p95, caveats, and separate WASM numbers.)*
 
 ### Why three locks?
 

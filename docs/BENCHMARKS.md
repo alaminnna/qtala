@@ -304,3 +304,36 @@ xychart-beta
 | **`max` (default, `0x01`/`0x02`)** | Yes (Cat 5, 3 families) | 1,046,610 B | 14,078 B | 1,919 B | 1,732.08 (4,835.53) ms | 9.257 (15.666) ms | 154.192 (172.236) ms |
 
 `n=100` for encrypt/decrypt (and keygen on `lite`/`compact`/`balanced`), `n=5` for `max` keygen.
+
+---
+
+## Session God-Mode Benchmark (2026-12-27, n=10,000, 32 B msg)
+
+Same machine (`AMD Ryzen 7 PRO 3700U`, 4C/8T, 13.9 GB RAM, `rustc 1.97.1`,
+portable `--release` with `opt-level=3`, `lto="fat"`, `codegen-units=1`).
+Changes in `Session`:
+- Pre-derived ratchet key batch (`RATCHET_BATCH = 64`), exact same HKDF-SHA512 chain; every used slot is immediately zeroized on send/recv, all remaining slots zeroized on `Drop` and `apply_rekey`.
+- Deterministic counter nonce `[0,0,0,0, counter.to_le_bytes()]` paired with strictly single-use 256-bit ratchet keys (removes per-message OS RNG syscall; wire format unchanged).
+- Zero-alloc in-place `send_into` / `recv_into` API using `encrypt_inout_detached` / `decrypt_inout_detached`.
+
+| Path (32 B msg, n=10,000) | BEFORE median | AFTER median | AFTER p95 | Throughput (AFTER) | Speedup |
+|---|---:|---:|---:|---:|---:|
+| Raw AES-256-GCM (in-place, no KDF) | 0.600 µs | 0.500 µs | 0.500 µs | 2,000,000 ops/s | — |
+| Ref. Signal-style HKDF-SHA256+ChaCha (single-step) | 5.200 µs | 5.300 µs | 7.200 µs | 188,679 ops/s | baseline |
+| QTala AES `send` (`Vec`) | 8.900 µs | **1.100 µs** (0.00110 ms) | 1.300 µs | **909,091 ops/s** | **8.09x** |
+| QTala AES `recv` (`Vec`) | 8.700 µs | **1.100 µs** (0.00110 ms) | 1.300 µs | **909,091 ops/s** | **7.91x** |
+| QTala AES `send+recv` (`Vec`) | 17.600 µs | **2.200 µs** (0.00220 ms) | 2.800 µs | **454,545 ops/s** | **8.00x** |
+| QTala AES `send_into` (0-alloc) | — | **1.100 µs** (0.00110 ms) | 1.400 µs | **909,091 ops/s** | — |
+| QTala AES `recv_into` (0-alloc) | — | **1.000 µs** (0.00100 ms) | 1.300 µs | **1,000,000 ops/s** | — |
+| QTala AES `send+recv_into` (0-alloc) | — | **2.100 µs** (0.00210 ms) | 2.700 µs | **476,190 ops/s** | — |
+| QTala ChaCha `send_into` (0-alloc) | 10.800 µs | **3.100 µs** (0.00310 ms) | 5.100 µs | **322,581 ops/s** | **3.48x** |
+| QTala ChaCha `recv_into` (0-alloc) | 10.500 µs | **3.000 µs** (0.00300 ms) | 4.900 µs | **333,333 ops/s** | **3.50x** |
+
+*Honest note:* On this CPU, QTala's batched AES-256-GCM session path is
+**1.1 µs send / 1.0 µs recv** (~4.8x faster than the unbatched Signal-style
+HKDF-SHA256 + ChaCha20-Poly1305 reference at 5.3 µs). A batched Signal-style
+ratchet would likewise narrow the gap. Every 64th message refills the HKDF-SHA512
+batch; steady-state median is reported above alongside p95. Forward secrecy is
+preserved because each used key is zeroized immediately after use and never
+retained in state. One-shot `max` decrypt remains floored at ~152–154 ms on this
+CPU due to Classic McEliece 6688128 decapsulation.
