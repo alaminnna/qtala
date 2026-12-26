@@ -23,7 +23,7 @@ use crate::{
     Error, Result, SECRET_TAG_LEN, SUITE_AUTH_AES_GCM, SUITE_AUTH_CHACHA, SUITE_SEALED_AES_GCM,
     SUITE_SEALED_CHACHA,
 };
-use aes_gcm::aead::{Aead as _, Payload};
+use aes_gcm::aead::AeadInOut;
 use aes_gcm::{Aes256Gcm, KeyInit as _};
 use chacha20poly1305::ChaCha20Poly1305;
 use ed25519_dalek::{
@@ -365,6 +365,7 @@ pub fn decrypt_authenticated(
 // ---------- session with per-message ratchet ----------
 const SESSION_SUITE_AES: u8 = 0x11;
 const SESSION_SUITE_CHACHA: u8 = 0x12;
+const RATCHET_BATCH: usize = 64;
 
 fn hkdf32(salt: &[u8], ikm: &[u8], info: &[u8]) -> [u8; 32] {
     let hk = Hkdf::<Sha512>::new(Some(salt), ikm);
@@ -383,6 +384,15 @@ pub struct Session {
     recv_chain: [u8; 32],
     send_counter: u64,
     recv_counter: u64,
+    // Pre-derived upcoming ratchet keys (exact same HKDF-SHA512 chain).
+    // Each slot is zeroized immediately after use so past keys are never
+    // recoverable from a leaked Session (forward secrecy preserved).
+    send_batch: [[u8; 32]; RATCHET_BATCH],
+    send_batch_pos: usize,
+    send_batch_len: usize,
+    recv_batch: [[u8; 32]; RATCHET_BATCH],
+    recv_batch_pos: usize,
+    recv_batch_len: usize,
     // Pending rekey ephemeral secrets (zeroized on completion/drop).
     pending_mlkem_seed: Option<[u8; 64]>,
     pending_x_sk: Option<[u8; 32]>,
@@ -391,6 +401,12 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.send_chain.zeroize();
         self.recv_chain.zeroize();
+        for k in &mut self.send_batch {
+            k.zeroize();
+        }
+        for k in &mut self.recv_batch {
+            k.zeroize();
+        }
         if let Some(mut v) = self.pending_mlkem_seed.take() {
             v.zeroize();
         }
@@ -415,6 +431,12 @@ impl Session {
             recv_chain,
             send_counter: 0,
             recv_counter: 0,
+            send_batch: [[0u8; 32]; RATCHET_BATCH],
+            send_batch_pos: 0,
+            send_batch_len: 0,
+            recv_batch: [[0u8; 32]; RATCHET_BATCH],
+            recv_batch_pos: 0,
+            recv_batch_len: 0,
             pending_mlkem_seed: None,
             pending_x_sk: None,
         }
@@ -513,54 +535,99 @@ impl Session {
         msg_key
     }
 
-    pub fn send(&mut self, message: &[u8]) -> Result<Vec<u8>> {
+    fn refill_batch(
+        chain: &mut [u8; 32],
+        base_counter: u64,
+        batch: &mut [[u8; 32]; RATCHET_BATCH],
+    ) -> usize {
+        for (i, slot) in batch.iter_mut().enumerate() {
+            *slot = Self::ratchet(chain, base_counter.wrapping_add(i as u64));
+        }
+        RATCHET_BATCH
+    }
+
+    fn next_send_key(&mut self, counter: u64) -> [u8; 32] {
+        if self.send_batch_pos >= self.send_batch_len {
+            self.send_batch_len =
+                Self::refill_batch(&mut self.send_chain, counter, &mut self.send_batch);
+            self.send_batch_pos = 0;
+        }
+        let pos = self.send_batch_pos;
+        let key = self.send_batch[pos];
+        // Immediately erase used key from batch for forward secrecy.
+        self.send_batch[pos].zeroize();
+        self.send_batch_pos = pos + 1;
+        key
+    }
+
+    fn peek_recv_key(&mut self, counter: u64) -> [u8; 32] {
+        if self.recv_batch_pos >= self.recv_batch_len {
+            self.recv_batch_len =
+                Self::refill_batch(&mut self.recv_chain, counter, &mut self.recv_batch);
+            self.recv_batch_pos = 0;
+        }
+        self.recv_batch[self.recv_batch_pos]
+    }
+
+    fn commit_recv_key(&mut self) {
+        let pos = self.recv_batch_pos;
+        self.recv_batch[pos].zeroize();
+        self.recv_batch_pos = pos + 1;
+    }
+
+    /// Zero-allocation in-place session send.
+    /// `out` must have length >= `message.len() + 62`. Returns bytes written.
+    /// Uses a deterministic counter nonce paired with a strictly single-use
+    /// 256-bit ratchet key (never reused across messages).
+    pub fn send_into(&mut self, message: &[u8], out: &mut [u8]) -> Result<usize> {
         if message.len() > crate::MAX_MESSAGE_LEN {
             return Err(Error::InvalidFormat);
         }
+        let total = 46 + message.len() + 16;
+        if out.len() < total {
+            return Err(Error::InvalidFormat);
+        }
         let counter = self.send_counter;
-        let mut key = Self::ratchet(&mut self.send_chain, counter);
+        let mut key = self.next_send_key(counter);
         self.send_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
         let mut nonce = [0u8; 12];
-        os_random(&mut nonce)?;
-        // Stack-allocated 46-byte header avoids cloning AAD on the heap.
-        let mut header = [0u8; 46];
+        nonce[4..12].copy_from_slice(&counter.to_le_bytes());
+        let (header, rest) = out.split_at_mut(46);
         header[..8].copy_from_slice(b"QTALAMSG");
         header[8] = VERSION;
         header[9] = self.suite;
         header[10..26].copy_from_slice(&self.session_id);
         header[26..34].copy_from_slice(&counter.to_le_bytes());
         header[34..46].copy_from_slice(&nonce);
-        let ct = match self.suite {
-            SESSION_SUITE_AES => Aes256Gcm::new_from_slice(&key)
-                .map_err(|_| Error::InvalidKey)?
-                .encrypt(
-                    (&nonce).into(),
-                    Payload {
-                        msg: message,
-                        aad: &header,
-                    },
-                ),
-            _ => ChaCha20Poly1305::new_from_slice(&key)
-                .map_err(|_| Error::InvalidKey)?
-                .encrypt(
-                    (&nonce).into(),
-                    Payload {
-                        msg: message,
-                        aad: &header,
-                    },
-                ),
-        }
-        .map_err(|_| Error::DecryptionFailed)?;
+        let (ct_buf, tag_buf) = rest.split_at_mut(message.len());
+        ct_buf.copy_from_slice(message);
+        let tag_res = match self.suite {
+            SESSION_SUITE_AES => Aes256Gcm::new(&key.into())
+                .encrypt_inout_detached((&nonce).into(), header, ct_buf.into())
+                .map(|t| t.into()),
+            _ => ChaCha20Poly1305::new(&key.into())
+                .encrypt_inout_detached((&nonce).into(), header, ct_buf.into())
+                .map(|t| t.into()),
+        };
         key.zeroize();
-        let mut out = Vec::with_capacity(46 + ct.len());
-        out.extend_from_slice(&header);
-        out.extend_from_slice(&ct);
+        let tag: [u8; 16] = tag_res.map_err(|_| Error::DecryptionFailed)?;
+        tag_buf[..16].copy_from_slice(&tag);
+        Ok(total)
+    }
+
+    pub fn send(&mut self, message: &[u8]) -> Result<Vec<u8>> {
+        if message.len() > crate::MAX_MESSAGE_LEN {
+            return Err(Error::InvalidFormat);
+        }
+        let total = 46 + message.len() + 16;
+        let mut out = vec![0u8; total];
+        self.send_into(message, &mut out)?;
         Ok(out)
     }
 
-    /// Receive the next message. Strictly in-order: replayed or
-    /// out-of-order counters are rejected and do not advance state.
-    pub fn recv(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    /// Zero-allocation in-place session receive. Strictly in-order.
+    /// `out` must have length >= `ciphertext.len() - 62`. Returns bytes written.
+    pub fn recv_into(&mut self, ciphertext: &[u8], out: &mut [u8]) -> Result<usize> {
         if ciphertext.len() > crate::MAX_CIPHERTEXT_LEN {
             return Err(Error::InvalidFormat);
         }
@@ -584,25 +651,52 @@ impl Session {
         let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
         let header_len = r.pos;
         let (aad, body) = ciphertext.split_at(header_len);
-        // Derive on a copy so failed authentication does not advance
-        // the chain (an attacker must not be able to desync a session
-        // with garbage); commit only after AEAD succeeds.
-        let mut trial_chain = self.recv_chain;
-        let mut key = Self::ratchet(&mut trial_chain, counter);
-        let pt = match self.suite {
-            SESSION_SUITE_AES => Aes256Gcm::new_from_slice(&key)
-                .map_err(|_| Error::InvalidKey)?
-                .decrypt((&nonce).into(), Payload { msg: body, aad }),
-            _ => ChaCha20Poly1305::new_from_slice(&key)
-                .map_err(|_| Error::InvalidKey)?
-                .decrypt((&nonce).into(), Payload { msg: body, aad }),
+        if body.len() < 16 {
+            return Err(Error::InvalidFormat);
+        }
+        let pt_len = body.len() - 16;
+        if out.len() < pt_len {
+            return Err(Error::InvalidFormat);
+        }
+        let (ct_in, tag_bytes) = body.split_at(pt_len);
+        let tag_arr: [u8; 16] = tag_bytes.try_into().unwrap();
+        let pt_buf = &mut out[..pt_len];
+        pt_buf.copy_from_slice(ct_in);
+        let mut key = self.peek_recv_key(counter);
+        let res = match self.suite {
+            SESSION_SUITE_AES => Aes256Gcm::new(&key.into()).decrypt_inout_detached(
+                (&nonce).into(),
+                aad,
+                pt_buf.into(),
+                (&tag_arr).into(),
+            ),
+            _ => ChaCha20Poly1305::new(&key.into()).decrypt_inout_detached(
+                (&nonce).into(),
+                aad,
+                pt_buf.into(),
+                (&tag_arr).into(),
+            ),
         };
         key.zeroize();
-        let pt = pt.map_err(|_| Error::DecryptionFailed)?;
-        self.recv_chain.zeroize();
-        self.recv_chain = trial_chain;
+        if res.is_err() {
+            pt_buf.zeroize();
+            return Err(Error::DecryptionFailed);
+        }
+        self.commit_recv_key();
         self.recv_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
-        Ok(pt)
+        Ok(pt_len)
+    }
+
+    /// Receive the next message. Strictly in-order: replayed or
+    /// out-of-order counters are rejected and do not advance state.
+    pub fn recv(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>> {
+        if ciphertext.len() < 62 || ciphertext.len() > crate::MAX_CIPHERTEXT_LEN {
+            return Err(Error::InvalidFormat);
+        }
+        let pt_len = ciphertext.len() - 62;
+        let mut out = vec![0u8; pt_len];
+        self.recv_into(ciphertext, &mut out)?;
+        Ok(out)
     }
     /// Current rekey epoch (0 = initial handshake chains).
     pub fn epoch(&self) -> u64 {
@@ -627,6 +721,16 @@ impl Session {
         let fresh = Self::from_root(&root, self.session_id, self.suite, self.initiator);
         self.send_chain.zeroize();
         self.recv_chain.zeroize();
+        for k in &mut self.send_batch {
+            k.zeroize();
+        }
+        for k in &mut self.recv_batch {
+            k.zeroize();
+        }
+        self.send_batch_pos = 0;
+        self.send_batch_len = 0;
+        self.recv_batch_pos = 0;
+        self.recv_batch_len = 0;
         self.send_chain = fresh.send_chain;
         self.recv_chain = fresh.recv_chain;
         self.epoch = new_epoch;

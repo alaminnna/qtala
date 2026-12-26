@@ -177,3 +177,35 @@ fn session_dh_rekey_heals_and_rejects_replay() {
     let m4 = a.send(b"epoch2").unwrap();
     assert_eq!(b.recv(&m4).unwrap(), b"epoch2");
 }
+
+#[test]
+fn session_batch_zero_alloc_and_forward_secrecy() {
+    let kp = qtala_core::keypair_with_level(qtala_core::Level::Balanced).unwrap();
+    let (mut a, hs) = qtala_core::Session::initiate(&kp.public).unwrap();
+    let mut b = qtala_core::Session::accept(&kp.secret, &hs).unwrap();
+    let mut ct_buf = [0u8; 128];
+    let mut pt_buf = [0u8; 64];
+    let mut past_cts = Vec::new();
+    // Cross the 64-message batch boundary multiple times (150 messages).
+    for i in 0..150u32 {
+        let msg = format!("msg-{i:04}");
+        let n = a.send_into(msg.as_bytes(), &mut ct_buf).unwrap();
+        let ct = ct_buf[..n].to_vec();
+        // Tampered ciphertext must NOT consume/desync the recv batch key.
+        let mut bad = ct.clone();
+        let last = bad.len() - 1;
+        bad[last] ^= 0x80;
+        assert!(b.recv_into(&bad, &mut pt_buf).is_err());
+        // Real message still decrypts cleanly in-place.
+        let m = b.recv_into(&ct, &mut pt_buf).unwrap();
+        assert_eq!(&pt_buf[..m], msg.as_bytes());
+        if i < 5 || i == 63 || i == 64 {
+            past_cts.push(ct);
+        }
+    }
+    // Every past message (including across batch refill boundaries) is rejected on replay.
+    for old_ct in &past_cts {
+        assert!(b.recv_into(old_ct, &mut pt_buf).is_err());
+        assert!(b.recv(old_ct).is_err());
+    }
+}
