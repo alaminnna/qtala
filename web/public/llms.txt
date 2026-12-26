@@ -1,0 +1,73 @@
+# QTala v0.9.0
+
+> Maximum-security triple-hybrid post-quantum encryption. Three locks. One message.
+> ML-KEM-1024 (FIPS 203 Category 5) + X25519 (RFC 7748) + Classic McEliece 6688128,
+> combined with HKDF-SHA512 and full transcript binding, protecting AES-256-GCM
+> or ChaCha20-Poly1305 AEAD.
+
+- Version: 0.9.0 (NOT yet independently externally audited; not 1.0)
+- License: MIT OR Apache-2.0
+- Author: Al A Min (@alaminnna)
+- Repository: https://github.com/alaminnna/qtala
+- npm: https://www.npmjs.com/package/qtala (`npm install qtala`)
+- PyPI: https://pypi.org/project/qtala/ (`pip install qtala`)
+- Migration prompt (plain text for AI/IDEs): https://alaminnna.github.io/qtala/public/migrate.txt
+
+## Honest claim
+Breaking QTala must require breaking three unrelated mathematical problems at once:
+1. Module lattices (ML-KEM-1024 / Module-LWE, NIST FIPS 203 Cat 5)
+2. Elliptic curves (X25519 / Curve25519, RFC 7748)
+3. Error-correcting codes (Classic McEliece 6688128, McEliece 1978)
+
+Never claim "unbreakable" or "fastest".
+
+## Core API (same in Rust, JS/TS WASM, and Python)
+- `keypair()` / `keypair_with_suite(suite)` — suite `0x01` AES-256-GCM (default), `0x02` ChaCha20-Poly1305
+- `encrypt(public, message)` / `decrypt(secret, ciphertext)` — anonymous sealed box
+- `encrypt_with_context(public, context, message)` / `decrypt_with_context(secret, context, ciphertext)`
+- `encrypt_padded(public, message)` — bucket padding (hides exact length only)
+- `identity_keypair()` — ML-DSA-87 + Ed25519 hybrid sender identity
+- `sign(identity_secret, message)` / `verify(identity_public, message, signature)`
+- `encrypt_authenticated(recipient_public, sender_identity_secret, message)` / `decrypt_authenticated(...)` — suites `0x03`/`0x04`
+- `session_initiate(recipient_public)` / `session_accept(recipient_secret, handshake)` — forward-secret per-message symmetric ratchet + hybrid DH rekey
+- `fingerprint(public)` — 64-byte SHA-512 fingerprint for out-of-band verification
+- `wrap_secret(secret, passphrase)` / `unwrap_secret(wrapped, passphrase)` — high-entropy passphrase only (HKDF is NOT password stretching)
+- `upgrade_secret_blob(secret)` — migrate v1 secret blobs to integrity-tagged v2
+- `clear_buffer(buf)` — overwrite buffer with zeros
+
+## Exact sizes
+- Public key: 1,046,610 bytes (~1.0 MB)
+- Secret key: 14,078 bytes (v2 integrity-tagged)
+- Sealed ciphertext overhead: 1,919 bytes (unpadded)
+- Authenticated ciphertext overhead: 6,705 bytes (unpadded)
+- Session handshake: 2,175 bytes; per-message overhead: 62 bytes
+- Identity public / secret key: 2,637 / 73 bytes; hybrid signature: 4,704 bytes
+
+## Measured performance (honest)
+Native Rust portable `--release` (`opt-level=3`, `lto="fat"`, `codegen-units=1`),
+AMD Ryzen 7 PRO 3700U (4C/8T), 13.9 GB RAM, rustc 1.97.1 (2026-12-27):
+- Keygen: 2,282.79 ms median (n=10; ~1.36x faster than 3,100.13 ms before)
+- Encrypt 32 B: 6.67 ms median (n=100)
+- Encrypt 1 KB: 6.16 ms median (n=100)
+- Decrypt 32 B: 153.76 ms median (n=100; Classic McEliece decaps floor on this laptop CPU)
+- Session send: 0.0089 ms median (~112,360 msg/s, n=1000)
+- Session recv: 0.0087 ms median (~114,943 msg/s, n=1000)
+- Session send+recv: 0.0175 ms median (~57,143 msg/s, n=1000)
+
+Historical single-run AMD EPYC 9D25 (shared VM, 2026-12-26):
+- Encrypt 32 B: ~3.80 ms; Decrypt 32 B: ~87.02 ms; Session send+recv: ~71,047 msg/s
+
+Prebuilt WASM in Node.js v22.22.0 (single-threaded, Ryzen 7 PRO 3700U):
+- Keygen: 7,157.23 ms median (n=3)
+- Encrypt 32 B: 9.90 ms median (n=50)
+- Decrypt 32 B: 97.40 ms median (n=30)
+- Session send+recv: 0.0903 ms median (~11,074 msg/s, n=500)
+
+## Known limits
+- Not yet independently externally audited (v0.9.0, not 1.0).
+- Default `encrypt()` and session handshakes are anonymous.
+- Rekey offers heal vs passive attackers only; active attackers with leaked state can substitute rekey keys.
+- One-shot ciphertexts do not prevent replay (use sessions or add freshness inside plaintext).
+- Secret-blob v2 tag detects corruption/blind modification, not theft.
+- Classic McEliece makes public keys ~1 MB by design.
+- Padding hides length only, not timing or traffic metadata.

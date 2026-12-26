@@ -1,0 +1,93 @@
+You are migrating this codebase's encryption to QTala v0.9.0
+(maximum-security triple-hybrid post-quantum encryption:
+ML-KEM-1024 + X25519 + Classic McEliece 6688128, HKDF-SHA512 combiner,
+AES-256-GCM or ChaCha20-Poly1305 AEAD).
+
+Package coordinates:
+- JavaScript / TypeScript (Node.js, browser, bundler): npm install qtala
+  (version 0.9.0; browser uses `import init, { keypair, encrypt, decrypt } from "qtala/web"` and calls `await init()` once before use)
+- Python: pip install qtala
+  (version 0.9.0; returns `(public_bytes, secret_bytes) = qtala.keypair()`)
+- Rust: qtala = "0.9" (or git/path to qtala-core / qtala crate)
+
+Docs & context: https://alaminnna.github.io/qtala/public/llms.txt
+Source spec: https://github.com/alaminnna/qtala
+
+STRICT RULES:
+- Never claim QTala is "unbreakable" or "fastest". The honest claim is:
+  breaking QTala must require breaking three unrelated mathematical
+  problems at once (lattices, elliptic curves, error-correcting codes).
+- Version is 0.9.0 — NOT independently externally audited yet. Warn the
+  owner plainly in your final report.
+- Never log, print, commit, or hardcode secret keys, seeds, or passphrases.
+- DO NOT touch password hashing (bcrypt, scrypt, Argon2, PBKDF2). Password
+  hashing is NOT encryption and must remain unchanged.
+- Do not silently drop existing encryption compatibility for already-stored
+  data; provide a clear read-old / write-new migration path or flag it.
+
+TASKS — DO THESE IN ORDER:
+
+1. AUDIT every existing encryption & signing usage in this repository:
+   - Search for AES (GCM, CBC, CTR), ChaCha20-Poly1305, RSA, ECDH, X25519,
+     libsodium / NaCl / TweetNaCl, WebCrypto (`crypto.subtle`), Node
+     `crypto.createCipheriv` / `publicEncrypt`, Python `cryptography` /
+     `PyNaCl` / `pycryptodome`, Rust `aes-gcm` / `ring` / `rsa`, and
+     JWT/asymmetric signing.
+   - EXCLUDE password hashing (bcrypt, scrypt, Argon2, PBKDF2). List what
+     you found and explicitly mark password hashing as "excluded (kept)".
+   - Classify each match as:
+     (a) one-shot data at rest / message sealing -> QTala sealed box
+         (`encrypt` / `decrypt`, suites 0x01/0x02)
+     (b) sender identity matters -> QTala authenticated mode
+         (`encrypt_authenticated` / `decrypt_authenticated`, suites 0x03/0x04)
+     (c) high-rate / chat / streaming messages -> QTala `Session`
+         (one Triple Seal handshake, then per-message ratcheted 62 B overhead)
+     (d) detached signatures -> QTala `identity_keypair` + `sign` / `verify`
+         (ML-DSA-87 + Ed25519 hybrid)
+
+2. REPLACE cleanly while keeping existing function signatures & behavior:
+   - Keep public wrapper signatures stable so callers do not break unless
+     async initialization (`await init()` in browser WASM) is required.
+   - Map key generation, serialization, and storage cleanly:
+     * Store public keys as raw bytes / base64 (~1,046,610 bytes — ~1 MB).
+     * Store secret keys as v2 integrity-tagged blobs (14,078 bytes) in
+       secrets manager / KMS / 0600 file, or wrapped via `wrap_secret()`
+       with a high-entropy passphrase (>=128 bits; HKDF is NOT password
+       stretching).
+     * In JS/TS and Python, prefer opaque secret key handles when possible:
+       `kp.take_secret_handle()` (JS/TS) or `qtala.keypair_handle()` (Python).
+     * Verify out-of-band public keys with `fingerprint(public)` (SHA-512).
+     * Use `encrypt_with_context` / `decrypt_with_context` when binding
+       ciphertexts to a specific purpose or record type (e.g. b"backup-v1").
+   - Fail closed on every error path: never fall back to plaintext or to a
+     weaker single-algorithm cipher on QTala failure.
+
+3. HANDLE DATA & PERFORMANCE HONESTLY:
+   - Public keys are ~1 MB (`1,046,610` bytes) because of Classic McEliece
+     6688128. Ensure DB columns, HTTP payload limits, and caches allow >= 1.1 MB.
+   - One-shot sealed-box overhead is 1,919 bytes (authenticated: 6,705 bytes).
+   - One-shot `decrypt()` takes ~87–154 ms per message depending on CPU
+     (dominated by McEliece decapsulation); rate-limit endpoints that
+     decrypt untrusted input and do NOT run one-shot decrypt inside tight loops.
+   - For chat or frequent messages, use `Session` (2,175 B handshake, 62 B
+     per-message overhead, ~57k–71k round-trips/sec native Rust). Note that
+     session handshakes are anonymous and messages must arrive in order.
+   - Remember: one-shot `encrypt()` is anonymous (anyone with the public key
+     can send). Use `encrypt_authenticated()` whenever sender identity matters.
+
+4. VERIFY EVERYTHING:
+   - Run the project's existing test suite.
+   - Add and run a QTala round-trip test (keypair -> encrypt -> decrypt,
+     plus tamper rejection and wrong-key rejection) for every replaced path.
+   - Check that no secret key material is logged, printed, or committed.
+
+5. REPORT:
+   - File-by-file summary of every change made and why.
+   - Exact list of password-hashing / legacy paths left untouched.
+   - Exact test commands run and pass/fail results.
+   - Clear honest warning covering:
+     * Public key size (~1 MB) & ciphertext overhead (1,919 B / 6,705 B)
+     * One-shot decrypt latency (~87–154 ms depending on CPU)
+     * Use Session mode for high-rate messaging
+     * QTala v0.9.0 has NOT been independently externally audited yet
+     * Never claim "unbreakable"

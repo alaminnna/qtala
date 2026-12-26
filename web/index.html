@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QTala — Post-Quantum Triple-Hybrid Encryption (ML-KEM-1024 + X25519 + Classic McEliece)</title>
+  <meta name="description" content="QTala v0.9.0 is a maximum-security post-quantum encryption library combining ML-KEM-1024, X25519, and Classic McEliece 6688128 in Rust, WASM/npm, and Python.">
+  <meta name="keywords" content="post-quantum encryption, ML-KEM-1024, Classic McEliece, X25519, quantum-resistant encryption, Rust encryption library, WASM encryption, Python encryption library, Triple Seal">
+  <link rel="canonical" href="https://alaminnna.github.io/qtala/">
+
+  <link rel="icon" href="./public/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./public/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./public/favicon-16.png">
+  <link rel="apple-touch-icon" href="./public/apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="QTala — Three locks. One message.">
+  <meta property="og:description" content="Maximum-security triple-hybrid post-quantum encryption: ML-KEM-1024 + X25519 + Classic McEliece 6688128. Rust, npm/WASM, and Python.">
+  <meta property="og:url" content="https://alaminnna.github.io/qtala/">
+  <meta property="og:image" content="https://alaminnna.github.io/qtala/public/social-card.png">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="QTala — Post-Quantum Encryption">
+  <meta name="twitter:description" content="ML-KEM-1024 + X25519 + Classic McEliece 6688128 in Rust, npm/WASM, and Python. Three locks. One message.">
+  <meta name="twitter:image" content="https://alaminnna.github.io/qtala/public/social-card.png">
+
+  <link rel="alternate" type="text/plain" title="llms.txt" href="./public/llms.txt">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "QTala",
+    "softwareVersion": "0.9.0",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Linux, macOS, Windows, WebAssembly",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Maximum-security triple-hybrid post-quantum encryption library combining ML-KEM-1024 (FIPS 203), X25519 (RFC 7748), and Classic McEliece 6688128 with HKDF-SHA512 combiner and AES-256-GCM or ChaCha20-Poly1305 AEAD.",
+    "author": {
+      "@type": "Person",
+      "name": "Al A Min",
+      "url": "https://github.com/alaminnna"
+    },
+    "url": "https://alaminnna.github.io/qtala/",
+    "downloadUrl": "https://www.npmjs.com/package/qtala",
+    "codeRepository": "https://github.com/alaminnna/qtala",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html">
+        <span class="brand-tile" aria-hidden="true">QT</span>
+        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.9.0</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#layers">Layers</a>
+        <a href="#demo">Live Demo</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#install">Install</a>
+        <a href="#migrate">Migrate with AI</a>
+        <a href="./docs.html">Docs</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="audit-strip">
+    <div class="wrap">
+      <strong>Audit notice:</strong> QTala <code>v0.9.0</code> has <strong>not</strong> been independently externally audited yet and is not 1.0.
+      Published for evaluation, experimentation, and review. Breaking QTala must require breaking three unrelated maths problems at once.
+    </div>
+  </div>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="hero-eyebrow">Triple Seal · FIPS 203 + RFC 7748 + McEliece 1978</span>
+          <h1>Three locks.<br><span class="accent">One message.</span></h1>
+          <p class="hero-lead">
+            Maximum-security post-quantum encryption in Rust, npm (WASM), and Python.
+            Every message key is derived from three unrelated families of mathematics,
+            combined fail-closed with HKDF-SHA512 and transcript binding.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#demo">Try Live WASM Demo</a>
+            <a class="btn btn-yellow" href="#migrate">Migrate with AI</a>
+            <a class="btn" href="#install">Install</a>
+          </div>
+        </div>
+        <div class="hero-logo-box">
+          <img src="./assets/images/logo-final.png" alt="QTala periodic-table element tile logo — QT">
+          <div class="hero-meta">
+            <span>RUST · WASM · PYTHON</span>
+            <span>MIT / APACHE-2.0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- THREE LAYERS -->
+    <section id="layers" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Elemental Composition</div>
+          <h2>Three independent locks. All ON by default.</h2>
+          <p class="section-intro">
+            A single algorithm is a single point of failure. QTala combines three unrelated mathematical
+            problems so a break of any one layer still leaves the message protected.
+          </p>
+        </div>
+
+        <div class="tiles-grid">
+          <article class="tile">
+            <div>
+              <div class="tile-top">
+                <span class="tile-num">01</span>
+                <span>LATTICE · CAT 5</span>
+              </div>
+              <div class="tile-symbol">Ml</div>
+              <h3>ML-KEM-1024</h3>
+              <p>Module lattices (Module-LWE). NIST FIPS 203 post-quantum key encapsulation at Category 5 parameters.</p>
+            </div>
+            <div class="tile-foot">NIST FIPS 203 · 1,568 B pubkey</div>
+          </article>
+
+          <article class="tile">
+            <div>
+              <div class="tile-top">
+                <span class="tile-num">02</span>
+                <span>ELLIPTIC CURVE</span>
+              </div>
+              <div class="tile-symbol">X2</div>
+              <h3>X25519</h3>
+              <p>Battle-tested classical Diffie-Hellman on Curve25519. Protects against novel breaks in post-quantum schemes.</p>
+            </div>
+            <div class="tile-foot">RFC 7748 · 32 B pubkey</div>
+          </article>
+
+          <article class="tile">
+            <div>
+              <div class="tile-top">
+                <span class="tile-num">03</span>
+                <span>CODING THEORY</span>
+              </div>
+              <div class="tile-symbol">Mc</div>
+              <h3>Classic McEliece</h3>
+              <p>Error-correcting code cryptography (<code>mceliece6688128</code>) that has resisted cryptanalysis since 1978.</p>
+            </div>
+            <div class="tile-foot">McEliece 1978 · ~1 MB pubkey</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section id="how-it-works" class="section section-alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Architecture</div>
+          <h2>Fail-closed combiner. Strict wire format.</h2>
+          <p class="section-intro">
+            All three 32-byte shared secrets feed HKDF-SHA512 salted with the full transcript
+            (recipient public-key hash, context, and every KEM component). If any layer fails,
+            the entire operation fails. The derived 32-byte key encrypts via AES-256-GCM (<code>0x01</code>)
+            or ChaCha20-Poly1305 (<code>0x02</code>).
+          </p>
+        </div>
+
+        <figure class="figure-box">
+          <img src="./assets/images/architecture-animated.svg" alt="QTala Triple Seal architecture diagram showing ML-KEM-1024, X25519, and Classic McEliece feeding HKDF-SHA512 and AEAD">
+          <figcaption class="figure-caption">
+            Animated code SVG (`assets/architecture-animated.svg`). Three modes: anonymous sealed box (`0x01`/`0x02`),
+            authenticated sender with ML-DSA-87 + Ed25519 (`0x03`/`0x04`), and forward-secret ratcheted sessions (`0x11`/`0x12`).
+          </figcaption>
+        </figure>
+
+        <figure class="figure-box">
+          <img src="./assets/images/demo-animated.svg" alt="QTala three locks closing sequentially">
+          <figcaption class="figure-caption">
+            Three locks closing (`assets/demo-animated.svg`). Exact sizes: public key 1,046,610 B · secret key v2 14,078 B · sealed overhead 1,919 B · session overhead 62 B.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- LIVE WASM DEMO -->
+    <section id="demo" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Client-Side WebAssembly</div>
+          <h2>Try QTala live in your browser</h2>
+          <p class="section-intro">
+            Runs the real <code>qtala/web</code> WASM build directly on this page. No server, no network upload —
+            keys stay strictly in page memory. Expect keygen to take a few seconds and decrypt to take
+            <strong>~87–150 ms</strong> (Classic McEliece decapsulation inside single-threaded WASM).
+          </p>
+        </div>
+
+        <div class="demo-panel">
+          <div id="demo-status" class="demo-status">Scroll here or click Generate Keypair to load WASM (610 KB).</div>
+
+          <div class="demo-actions">
+            <button id="btn-keygen" type="button" class="btn btn-primary">1. Generate Keypair</button>
+            <button id="btn-encrypt" type="button" class="btn btn-yellow" disabled>2. Encrypt Message</button>
+            <button id="btn-decrypt" type="button" class="btn" disabled>3. Decrypt Ciphertext</button>
+          </div>
+
+          <div class="field">
+            <label for="demo-plaintext">Message (plaintext)</label>
+            <input id="demo-plaintext" type="text" value="hello quantum world — three locks, one message">
+          </div>
+
+          <div class="demo-grid">
+            <div class="field">
+              <label for="demo-ciphertext">Ciphertext (hex preview)</label>
+              <textarea id="demo-ciphertext" rows="4" readonly placeholder="Click Encrypt Message after generating a keypair…"></textarea>
+            </div>
+            <div class="field">
+              <label for="demo-decrypted">Decrypted output</label>
+              <textarea id="demo-decrypted" rows="4" readonly placeholder="Click Decrypt Ciphertext to verify round-trip…"></textarea>
+            </div>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric">
+              <div class="metric-label">Keygen time</div>
+              <div id="m-keygen" class="metric-val">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Encrypt time</div>
+              <div id="m-enc" class="metric-val">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Decrypt time</div>
+              <div id="m-dec" class="metric-val">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Pub / Sec / CT</div>
+              <div class="metric-val" style="font-size: 0.8rem;">
+                <span id="m-pub">—</span> / <span id="m-sec">—</span> / <span id="m-ct">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENCHMARKS -->
+    <section id="benchmarks" class="section section-alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Honest Measurements</div>
+          <h2>Performance &amp; exact sizes</h2>
+          <p class="section-intro">
+            One-shot Triple Seal pays a deliberate price in key size (~1 MB) and decrypt latency (~87–154 ms depending on CPU)
+            for Classic McEliece 6688128. Session mode amortizes the handshake across ratcheted messages (62 B overhead each).
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Operation (Native Rust, portable <code>--release</code>)</th>
+                <th class="num">Samples</th>
+                <th class="num">Before median</th>
+                <th class="num">After median</th>
+                <th class="num">After p95</th>
+                <th class="num">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Keygen (Triple Seal)</td>
+                <td class="num">n=10</td>
+                <td class="num">3,100.13 ms</td>
+                <td class="num"><strong>2,282.79 ms</strong></td>
+                <td class="num">9,418.05 ms</td>
+                <td class="num">1.36x faster</td>
+              </tr>
+              <tr>
+                <td>Encrypt 32 B</td>
+                <td class="num">n=100</td>
+                <td class="num">7.85 ms</td>
+                <td class="num"><strong>6.67 ms</strong></td>
+                <td class="num">8.21 ms</td>
+                <td class="num">1.18x faster</td>
+              </tr>
+              <tr>
+                <td>Encrypt 1 KB</td>
+                <td class="num">n=100</td>
+                <td class="num">8.38 ms</td>
+                <td class="num"><strong>6.16 ms</strong></td>
+                <td class="num">7.44 ms</td>
+                <td class="num">1.36x faster</td>
+              </tr>
+              <tr>
+                <td>Decrypt 32 B (McEliece decaps floor)</td>
+                <td class="num">n=100</td>
+                <td class="num">152.50 ms</td>
+                <td class="num"><strong>153.76 ms</strong></td>
+                <td class="num">164.10 ms</td>
+                <td class="num">~1.00x</td>
+              </tr>
+              <tr>
+                <td>Session <code>send</code> (32 B)</td>
+                <td class="num">n=1000</td>
+                <td class="num">0.0146 ms</td>
+                <td class="num"><strong>0.0089 ms</strong> (~112k/s)</td>
+                <td class="num">0.0157 ms</td>
+                <td class="num">1.64x faster</td>
+              </tr>
+              <tr>
+                <td>Session <code>recv</code> (32 B)</td>
+                <td class="num">n=1000</td>
+                <td class="num">0.0132 ms</td>
+                <td class="num"><strong>0.0087 ms</strong> (~115k/s)</td>
+                <td class="num">0.0152 ms</td>
+                <td class="num">1.52x faster</td>
+              </tr>
+              <tr>
+                <td>Session <code>send+recv</code> round-trip</td>
+                <td class="num">n=1000</td>
+                <td class="num">0.0278 ms</td>
+                <td class="num"><strong>0.0175 ms</strong> (~57k/s)</td>
+                <td class="num">0.0308 ms</td>
+                <td class="num">1.59x faster</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note-box">
+          <strong>Measured machine:</strong> AMD Ryzen 7 PRO 3700U (4C/8T), 13.9 GB RAM, <code>rustc 1.97.1</code>,
+          <code>opt-level=3</code>, <code>lto="fat"</code>, <code>codegen-units=1</code> (2026-12-27).
+          Historical single-run AMD EPYC 9D25 (shared VM, 2026-12-26): encrypt ~3.80 ms, decrypt ~87.02 ms, session ~71,047 round-trips/s.
+          Prebuilt WASM in Node.js v22.22.0 (separate single-threaded measurement): encrypt 9.90 ms, decrypt 97.40 ms, session round-trip 0.0903 ms (~11,074 msg/s).
+          Full tables: <a href="https://github.com/alaminnna/qtala/blob/main/docs/BENCHMARKS.md">docs/BENCHMARKS.md</a>.
+        </div>
+      </div>
+    </section>
+
+    <!-- INSTALL -->
+    <section id="install" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Quick Start</div>
+          <h2>Three lines of code in every language</h2>
+          <p class="section-intro">Same API across Node.js/browser WASM, Python, and Rust.</p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Install languages">
+          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="tab-npm">npm / WASM</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tab-python">Python</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tab-rust">Rust</button>
+        </div>
+
+        <div id="tab-npm" class="tab-panel active">
+          <div class="code-card">
+            <div class="code-head">
+              <span>npm install qtala (Node.js / browser WASM)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-npm">Copy</button>
+            </div>
+            <pre><code id="code-npm">npm install qtala
+
+const { keypair, encrypt, decrypt } = require("qtala");
+
+const kp = keypair();
+const ct = encrypt(kp.public, Buffer.from("hello"));
+const pt = decrypt(kp.secret, ct);
+console.log(Buffer.from(pt).toString()); // "hello"</code></pre>
+          </div>
+        </div>
+
+        <div id="tab-python" class="tab-panel">
+          <div class="code-card">
+            <div class="code-head">
+              <span>pip install qtala (PyO3 native wheel)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-python">Copy</button>
+            </div>
+            <pre><code id="code-python">pip install qtala
+
+import qtala
+
+public, secret = qtala.keypair()
+ct = qtala.encrypt(public, b"hello")
+pt = qtala.decrypt(secret, ct)
+assert pt == b"hello"</code></pre>
+          </div>
+        </div>
+
+        <div id="tab-rust" class="tab-panel">
+          <div class="code-card">
+            <div class="code-head">
+              <span>Cargo (qtala = "0.9")</span>
+              <button type="button" class="copy-btn" data-copy-target="code-rust">Copy</button>
+            </div>
+            <pre><code id="code-rust">let kp = qtala::keypair()?;
+let ct = qtala::encrypt(&amp;kp.public, b"hello")?;
+let pt = qtala::decrypt(&amp;kp.secret, &amp;ct)?;
+assert_eq!(pt, b"hello");</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MIGRATE WITH AI (SPECIAL SEGMENT) -->
+    <section id="migrate" class="section migrate-section">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker" style="color: var(--ink);">Growth Engine · Copy Once, Migrate Safely</div>
+          <h2>Migrate with AI</h2>
+          <p class="section-intro" style="color: var(--ink);">
+            Paste this single prompt into any AI coding assistant or IDE with your repository open.
+            It audits every existing encryption call (leaving password hashing untouched), replaces it
+            with QTala, handles key storage and error paths fail-closed, runs tests, and reports honest limits.
+          </p>
+        </div>
+
+        <div class="code-card prompt-box">
+          <div class="code-head">
+            <span>migrate.txt — plain-text prompt for any AI / IDE</span>
+            <button type="button" class="copy-btn" data-copy-target="migrate-prompt-code">Copy prompt</button>
+          </div>
+          <pre><code id="migrate-prompt-code">You are migrating this codebase's encryption to QTala v0.9.0
+(maximum-security triple-hybrid post-quantum encryption:
+ML-KEM-1024 + X25519 + Classic McEliece 6688128, HKDF-SHA512 combiner,
+AES-256-GCM or ChaCha20-Poly1305 AEAD).
+
+Install: npm install qtala | pip install qtala | qtala = "0.9"
+Direct plain-text prompt: ./public/migrate.txt</code></pre>
+        </div>
+
+        <div class="migrate-meta">
+          <a class="btn btn-primary btn-sm" href="./public/migrate.txt">Open raw migrate.txt</a>
+          <a class="btn btn-sm" href="./public/llms.txt">Read llms.txt (for AI crawlers)</a>
+          <span>SHA-512 fingerprint verification · Password hashing excluded · v0.9.0 unaudited notice included</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOCS LINKS -->
+    <section id="docs" class="section section-alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Documentation</div>
+          <h2>Read the specification</h2>
+          <p class="section-intro">Every claim is backed by code, wire-format docs, and honest limits.</p>
+        </div>
+        <div class="docs-grid">
+          <a class="doc-card" href="./docs.html">
+            <h3>Web Docs Hub</h3>
+            <p>Quick reference, API overview, modes, and exact sizes.</p>
+          </a>
+          <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/SECURITY.md">
+            <h3>SECURITY.md</h3>
+            <p>Threat model, honest limits, and vulnerability disclosure.</p>
+          </a>
+          <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/FORMAT.md">
+            <h3>FORMAT.md</h3>
+            <p>Byte-level wire format for sealed, authenticated, and session blobs.</p>
+          </a>
+          <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/DESIGN.md">
+            <h3>DESIGN.md</h3>
+            <p>Triple Seal rationale, combiner transcript binding, alternatives.</p>
+          </a>
+          <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/BENCHMARKS.md">
+            <h3>BENCHMARKS.md</h3>
+            <p>Before/after native Rust and separate WASM measurements.</p>
+          </a>
+          <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/USAGE.md">
+            <h3>USAGE.md</h3>
+            <p>Key storage, CLI usage, handles, context binding, common mistakes.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-kicker">Honest Answers</div>
+          <h2>Frequently asked questions</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Is QTala "unbreakable"?</summary>
+            <div class="faq-body">
+              No. No honest cryptographic library claims "unbreakable." QTala's honest claim is that breaking it
+              must require breaking three unrelated mathematical problems at once: module lattices (ML-KEM-1024),
+              elliptic curves (X25519), and error-correcting codes (Classic McEliece 6688128).
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>Why is the public key ~1 MB?</summary>
+            <div class="faq-body">
+              Because of Classic McEliece 6688128 (1,046,528 bytes). That is the deliberate price of a code-based
+              layer that has resisted cryptanalysis since 1978. Use Session mode after one handshake to drop
+              per-message overhead to 62 bytes.
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>Why does one-shot decrypt take ~87–154 ms?</summary>
+            <div class="faq-body">
+              Decrypt time is dominated by Classic McEliece decapsulation. Running ML-KEM-1024 and X25519 in
+              parallel hides their latency behind McEliece, so the floor is set by McEliece decapsulation itself.
+              For high-rate messaging, use <code>Session</code> (~8.7 µs recv / ~115k ops/sec single-direction on Ryzen 7 PRO 3700U).
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>Should I use v0.9.0 in production today?</summary>
+            <div class="faq-body">
+              Not for sensitive production data yet. QTala v0.9.0 has not had an independent external security audit.
+              It is published for evaluation, experimentation, and review until external review completes for 1.0.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <strong>QTala</strong> — Q for quantum, <em>tala</em> (তালা) for lock.<br>
+        Built by <a href="https://github.com/alaminnna">@alaminnna</a> · Dual-licensed MIT OR Apache-2.0.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/alaminnna/qtala">GitHub</a>
+        <a href="https://www.npmjs.com/package/qtala">npm</a>
+        <a href="https://pypi.org/project/qtala/">PyPI</a>
+        <a href="./public/llms.txt">llms.txt</a>
+        <a href="./public/migrate.txt">migrate.txt</a>
+        <a href="./public/sitemap.xml">sitemap.xml</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>
