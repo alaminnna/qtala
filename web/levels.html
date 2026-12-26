@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Difficulty Levels — QTala v0.10.0 (Lite, Compact, Balanced, Max)</title>
   <meta name="description" content="Compare QTala v0.10.0 difficulty levels: Lite (X25519 only, NOT quantum-safe), Compact (ML-KEM-768+X25519), Balanced (ML-KEM-1024+X25519), and Max (default Triple Seal).">
-  <link rel="canonical" href="https://qtala.vercel.app/levels.html">
+  <link rel="canonical" href="https://qtala.vercel.app/levels">
   <link rel="icon" href="./public/favicon.ico" sizes="any">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,17 +15,17 @@
 <body>
   <header class="site-header">
     <div class="wrap nav">
-      <a class="brand" href="./index.html">
+      <a class="brand" href="/">
         <span class="brand-tile" aria-hidden="true">QT</span>
         <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.10.0</small></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="./index.html">Home</a>
-        <a href="./levels.html" style="color: var(--red); font-weight: 700;">Levels</a>
-        <a href="./migrate.html">Migrate</a>
-        <a href="./docs.html">Docs</a>
-        <a href="./benchmark.html">Benchmarks</a>
-        <a href="./faq.html">FAQ</a>
+        <a href="/">Home</a>
+        <a href="/levels" style="color: var(--red); font-weight: 700;">Levels</a>
+        <a href="/migrate">Migrate</a>
+        <a href="/docs">Docs</a>
+        <a href="/benchmark">Benchmarks</a>
+        <a href="/faq">FAQ</a>
         <a class="star-btn" href="https://github.com/alaminnna/qtala" target="_blank" rel="noopener noreferrer">★ Star <span class="star-count" data-gh-stars>GitHub</span></a>
       </nav>
     </div>
@@ -132,7 +132,7 @@
         <strong>Measured on:</strong> AMD Ryzen 7 PRO 3700U (4C/8T), 13.9 GB RAM, <code>rustc 1.97.1</code>,
         portable <code>--release</code> (<code>opt-level=3</code>, <code>lto="fat"</code>, <code>codegen-units=1</code>).
         <code>n=100</code> for encrypt/decrypt (and keygen on lite/compact/balanced), <code>n=5</code> for <code>max</code> keygen.
-        Full p95 and session numbers: <a href="./benchmark.html">Benchmarks →</a>.
+        Full p95 and session numbers: <a href="/benchmark">Benchmarks →</a>.
       </div>
     </div>
   </main>
@@ -141,11 +141,11 @@
     <div class="wrap footer-grid">
       <div><strong>QTala</strong> · Built by <a href="https://github.com/alaminnna">@alaminnna</a> · MIT OR Apache-2.0</div>
       <div class="footer-links">
-        <a href="./index.html">Home</a>
-        <a href="./migrate.html">Migrate</a>
-        <a href="./docs.html">Docs</a>
-        <a href="./benchmark.html">Benchmarks</a>
-        <a href="./public/llms.txt">llms.txt</a>
+        <a href="/">Home</a>
+        <a href="/migrate">Migrate</a>
+        <a href="/docs">Docs</a>
+        <a href="/benchmark">Benchmarks</a>
+        <a href="/llms.txt">llms.txt</a>
       </div>
     </div>
   </footer>
