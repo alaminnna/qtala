@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QTala Docs — API Reference, Modes &amp; Sizes</title>
+  <meta name="description" content="QTala v0.9.0 documentation hub: Triple Seal modes, core API across Rust/WASM/Python, exact blob sizes, and links to specifications.">
+  <link rel="canonical" href="https://alaminnna.github.io/qtala/docs.html">
+  <link rel="icon" href="./public/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html">
+        <span class="brand-tile" aria-hidden="true">QT</span>
+        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">Docs</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Docs navigation">
+        <a href="./index.html">Home</a>
+        <a href="./index.html#demo">Live Demo</a>
+        <a href="./index.html#migrate">Migrate with AI</a>
+        <a href="./public/llms.txt">llms.txt</a>
+        <a href="https://github.com/alaminnna/qtala">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="section-kicker">Reference · v0.9.0</div>
+        <h1>QTala Documentation</h1>
+        <p class="section-intro">
+          QTala is not yet independently audited and is not 1.0. Breaking QTala must require breaking
+          three unrelated mathematical problems at once (ML-KEM-1024, X25519, Classic McEliece 6688128).
+        </p>
+      </div>
+
+      <h2>Modes &amp; suites</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th>Suites</th>
+              <th>Sender known?</th>
+              <th>Use case</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Sealed box (<code>encrypt</code>)</td>
+              <td><code>0x01</code> AES-256-GCM, <code>0x02</code> ChaCha20-Poly1305</td>
+              <td>No (anonymous)</td>
+              <td>One-shot files, backups, sealed records</td>
+            </tr>
+            <tr>
+              <td>Authenticated (<code>encrypt_authenticated</code>)</td>
+              <td><code>0x03</code> AES-256-GCM, <code>0x04</code> ChaCha20-Poly1305</td>
+              <td>Yes (ML-DSA-87 + Ed25519)</td>
+              <td>One-shot where sender identity matters</td>
+            </tr>
+            <tr>
+              <td>Session (<code>Session</code>)</td>
+              <td>Internal <code>0x11</code> / <code>0x12</code></td>
+              <td>No (anonymous handshake)</td>
+              <td>High-rate in-order chat/streaming (62 B overhead)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Exact sizes</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="num">Bytes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Recipient public key blob</td><td class="num">1,046,610</td></tr>
+            <tr><td>Recipient secret key blob (v2 integrity-tagged)</td><td class="num">14,078</td></tr>
+            <tr><td>Sealed ciphertext overhead (unpadded)</td><td class="num">1,919</td></tr>
+            <tr><td>Authenticated ciphertext overhead (unpadded)</td><td class="num">6,705</td></tr>
+            <tr><td>Identity public / secret key</td><td class="num">2,637 / 73</td></tr>
+            <tr><td>Detached hybrid signature</td><td class="num">4,704</td></tr>
+            <tr><td>Session handshake / per-message overhead</td><td class="num">2,175 / 62</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Full specifications on GitHub</h2>
+      <div class="docs-grid">
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/SECURITY.md"><h3>SECURITY.md</h3><p>Threat model and honest limits.</p></a>
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/FORMAT.md"><h3>FORMAT.md</h3><p>Exact wire format specification.</p></a>
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/DESIGN.md"><h3>DESIGN.md</h3><p>Triple Seal design rationale.</p></a>
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/BENCHMARKS.md"><h3>BENCHMARKS.md</h3><p>Native &amp; WASM benchmark tables.</p></a>
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/USAGE.md"><h3>USAGE.md</h3><p>CLI, storage, and handle APIs.</p></a>
+        <a class="doc-card" href="https://github.com/alaminnna/qtala/blob/main/docs/FAQ.md"><h3>FAQ.md</h3><p>Common technical questions.</p></a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div><strong>QTala</strong> · Built by <a href="https://github.com/alaminnna">@alaminnna</a> · MIT OR Apache-2.0</div>
+      <div class="footer-links">
+        <a href="./index.html">Home</a>
+        <a href="./public/llms.txt">llms.txt</a>
+        <a href="./public/migrate.txt">migrate.txt</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

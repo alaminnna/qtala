@@ -1,0 +1,20 @@
+User-agent: *
+Allow: /
+
+# Explicitly allow AI crawlers and assistants
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://alaminnna.github.io/qtala/public/sitemap.xml
