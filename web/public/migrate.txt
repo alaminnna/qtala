@@ -8,8 +8,8 @@ Package coordinates:
 - Python: pip install qtala                   (version 0.10.0)
 - Rust: qtala = "0.10"
 
-Docs: https://alaminnna.github.io/qtala/docs.html
-AI summary: https://alaminnna.github.io/qtala/public/llms.txt
+Docs: https://qtala-web.vercel.app/docs.html
+AI summary: https://qtala-web.vercel.app/public/llms.txt
 Repo: https://github.com/alaminnna/qtala
 
 STRICT RULES:
