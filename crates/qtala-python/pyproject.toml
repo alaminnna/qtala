@@ -28,4 +28,3 @@ Issues = "https://github.com/alaminnna/qtala/issues"
 [tool.maturin]
 module-name = "qtala"
 features = ["pyo3/extension-module"]
-python-source = "."
