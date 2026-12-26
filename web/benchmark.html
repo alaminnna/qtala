@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Benchmarks — QTala v0.10.0 Honest Measured Performance</title>
-  <meta name="description" content="Honest measured benchmarks for QTala v0.10.0 across Lite, Compact, Balanced, and Max levels, plus before/after optimization and separate WASM Node.js numbers.">
+  <meta name="description" content="Measured benchmarks for QTala v0.10.0 (commit 1496200) on AMD EPYC 9D25: median latency AND sustained throughput, tiny-server 0.1 CPU cap, levels table, and same-machine comparison.">
   <link rel="canonical" href="https://qtala.vercel.app/benchmark">
   <link rel="icon" href="./public/favicon.ico" sizes="any">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,71 +34,201 @@
   <main class="section">
     <div class="wrap">
       <div class="section-head">
-        <div class="section-kicker">Honest Measurements · Same Machine</div>
+        <div class="section-kicker">Measured · v0.10.0 · Commit 1496200</div>
         <h1>Benchmarks</h1>
         <p class="section-intro">
-          Measured on <strong>AMD Ryzen 7 PRO 3700U</strong> (4C/8T), 13.9 GB RAM, <code>rustc 1.97.1</code>,
-          portable <code>--release</code> (<code>opt-level=3</code>, <code>lto="fat"</code>, <code>codegen-units=1</code>).
-          No cherry-picked runs. Never claims "fastest."
+          Measured on <strong>AMD EPYC 9D25</strong> (<code>v0.10.0</code>, commit <code>1496200</code>, tests <strong>32/32 passed</strong>).
+          Always showing <strong>median latency AND sustained throughput</strong> — never median alone.
+          No external audit yet. Never claims &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;
         </p>
       </div>
 
-      <h2>All 4 levels — median (p95)</h2>
+      <!-- 1. Normal (1 core) -->
+      <h2>Normal server (1 CPU core)</h2>
       <div class="table-wrap" style="margin-bottom: 36px;">
         <table>
           <thead>
             <tr>
-              <th>Level</th>
-              <th class="num">Pubkey</th>
-              <th class="num">Secret v2</th>
-              <th class="num">CT ovh</th>
-              <th class="num">Keygen med (p95)</th>
-              <th class="num">Encrypt 32B med (p95)</th>
-              <th class="num">Decrypt 32B med (p95)</th>
+              <th>Operation</th>
+              <th class="num">Median latency</th>
+              <th class="num">Sustained throughput</th>
+              <th>Notes</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td><code>lite</code> (NOT PQ)</td><td class="num">42 B</td><td class="num">74 B</td><td class="num">135 B</td><td class="num">0.066 (0.068) ms</td><td class="num">0.247 (0.387) ms</td><td class="num">0.197 (0.290) ms</td></tr>
-            <tr><td><code>compact</code> (Cat 3)</td><td class="num">1,230 B</td><td class="num">142 B</td><td class="num">1,227 B</td><td class="num">0.137 (0.222) ms</td><td class="num">0.334 (0.488) ms</td><td class="num">0.301 (0.478) ms</td></tr>
-            <tr><td><code>balanced</code> (Cat 5)</td><td class="num">1,614 B</td><td class="num">142 B</td><td class="num">1,707 B</td><td class="num">0.170 (0.248) ms</td><td class="num">0.368 (0.536) ms</td><td class="num">0.346 (0.572) ms</td></tr>
-            <tr><td><strong><code>max</code> (default)</strong></td><td class="num">1,046,610 B</td><td class="num">14,078 B</td><td class="num">1,919 B</td><td class="num">1,732.08 (4,835.53) ms</td><td class="num">9.257 (15.666) ms</td><td class="num">154.192 (172.236) ms</td></tr>
+            <tr>
+              <td><strong>Session <code>send</code> / <code>recv</code></strong></td>
+              <td class="num"><strong>0.52 µs</strong> (send)</td>
+              <td class="num"><strong>138,813 send+recv pairs/sec</strong></td>
+              <td>64-key batched ratchet, zero-alloc in-place</td>
+            </tr>
+            <tr>
+              <td>Balanced encrypt</td>
+              <td class="num">0.145 ms</td>
+              <td class="num">—</td>
+              <td>ML-KEM-1024 + X25519 (NIST Cat 5)</td>
+            </tr>
+            <tr>
+              <td>Max decrypt (Triple Seal)</td>
+              <td class="num">84.8 ms</td>
+              <td class="num">~11.8 decrypts/sec (1 core)</td>
+              <td>McEliece 6688128 decapsulation floor</td>
+            </tr>
+            <tr>
+              <td>Workspace tests</td>
+              <td class="num">32 / 32</td>
+              <td class="num">0 failed</td>
+              <td>Includes fixed v1 vector &amp; FS tests</td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      <h2>Session ratchet — before vs after (zero security loss)</h2>
+      <!-- 2. Tiny server (0.1 CPU, 512MB RAM) -->
+      <h2>Tiny server cap (0.1 CPU · 512 MB RAM · peak RSS 8.4 MB)</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th class="num">Sustained rate</th>
+              <th>Operational guidance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Session messaging</td>
+              <td class="num"><strong>13,195 pairs/sec</strong></td>
+              <td>Peak RSS stays at <strong>8.4 MB</strong></td>
+            </tr>
+            <tr>
+              <td>Balanced handshakes</td>
+              <td class="num">~650 handshakes/sec</td>
+              <td>Good default for tight CPU budgets</td>
+            </tr>
+            <tr>
+              <td>Max decrypt (handshake-only)</td>
+              <td class="num">1.2 /sec</td>
+              <td><strong>Rate-limit untrusted decrypt endpoints</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 3. Same-machine comparison -->
+      <h2>Same-machine comparison (AMD EPYC 9D25)</h2>
       <div class="table-wrap" style="margin-bottom: 24px;">
         <table>
           <thead>
-            <tr><th>Metric (n=1000, 32 B)</th><th class="num">Before median</th><th class="num">After median</th><th class="num">After p95</th><th class="num">Speedup</th></tr>
+            <tr>
+              <th>Operation / Scheme</th>
+              <th class="num">Median latency</th>
+              <th>Context</th>
+            </tr>
           </thead>
           <tbody>
-            <tr><td>Session <code>send</code></td><td class="num">0.01460 ms (68,493/s)</td><td class="num"><strong>0.00890 ms</strong> (112,360/s)</td><td class="num">0.01570 ms</td><td class="num">1.64x</td></tr>
-            <tr><td>Session <code>recv</code></td><td class="num">0.01320 ms (75,758/s)</td><td class="num"><strong>0.00870 ms</strong> (114,943/s)</td><td class="num">0.01520 ms</td><td class="num">1.52x</td></tr>
-            <tr><td>Session <code>send+recv</code></td><td class="num">0.02780 ms (35,971/s)</td><td class="num"><strong>0.01750 ms</strong> (57,143/s)</td><td class="num">0.03080 ms</td><td class="num">1.59x</td></tr>
+            <tr>
+              <td>Raw AES-256-GCM</td>
+              <td class="num">0.31 µs</td>
+              <td>AEAD only, no ratchet or key exchange</td>
+            </tr>
+            <tr>
+              <td><strong>QTala Session <code>send</code> (batched)</strong></td>
+              <td class="num"><strong>0.52 µs</strong></td>
+              <td>138,813 sustained send+recv pairs/sec (1 core)</td>
+            </tr>
+            <tr>
+              <td>Signal-style ratchet (unbatched)</td>
+              <td class="num">3.9 µs</td>
+              <td>Single-step HKDF-SHA256 + ChaCha20-Poly1305</td>
+            </tr>
+            <tr>
+              <td>ML-KEM-1024 decapsulation</td>
+              <td class="num">19 µs</td>
+              <td>Single PQ KEM primitive only</td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      <div class="bar-chart" aria-label="Session latency before vs after chart">
-        <strong style="display: block; font-family: var(--font-mono); font-size: 0.85rem; margin-bottom: 16px;">
-          Session latency before vs after (microseconds, lower is faster)
+      <!-- Mermaid chart -->
+      <div class="anim-stage" style="margin-bottom: 36px;" aria-label="Same-machine latency Mermaid chart">
+        <strong style="display: block; font-family: var(--font-mono); font-size: 0.85rem; margin-bottom: 12px;">
+          Same-machine median latency (µs, lower is faster — AMD EPYC 9D25, v0.10.0)
         </strong>
-        <div class="bar-row"><span>send BEFORE</span><div class="bar-track"><div class="bar-fill" style="width: 52.5%;"></div></div><span style="text-align:right;">14.6 µs</span></div>
-        <div class="bar-row"><span>send AFTER</span><div class="bar-track"><div class="bar-fill red" style="width: 32%;"></div></div><span style="text-align:right;"><strong>8.9 µs</strong></span></div>
-        <div class="bar-row"><span>recv BEFORE</span><div class="bar-track"><div class="bar-fill" style="width: 47.5%;"></div></div><span style="text-align:right;">13.2 µs</span></div>
-        <div class="bar-row"><span>recv AFTER</span><div class="bar-track"><div class="bar-fill red" style="width: 31.3%;"></div></div><span style="text-align:right;"><strong>8.7 µs</strong></span></div>
-        <div class="bar-row"><span>roundtrip BEFORE</span><div class="bar-track"><div class="bar-fill" style="width: 100%;"></div></div><span style="text-align:right;">27.8 µs</span></div>
-        <div class="bar-row"><span>roundtrip AFTER</span><div class="bar-track"><div class="bar-fill yellow" style="width: 63%;"></div></div><span style="text-align:right;"><strong>17.5 µs</strong></span></div>
+        <pre class="mermaid">
+xychart-beta
+    title "AMD EPYC 9D25 — median latency (microseconds, lower is faster)"
+    x-axis ["AES-256-GCM", "QTala session", "Signal-style", "ML-KEM-1024 decap"]
+    y-axis "microseconds (us)" 0 --> 22
+    bar [0.31, 0.52, 3.9, 19]
+        </pre>
+        <div class="bar-chart" style="margin-top: 18px; border-width: 1px;">
+          <div class="bar-row"><span>AES-256-GCM</span><div class="bar-track"><div class="bar-fill" style="width: 1.6%;"></div></div><span style="text-align:right;">0.31 µs</span></div>
+          <div class="bar-row"><span><strong>QTala session</strong></span><div class="bar-track"><div class="bar-fill red" style="width: 2.7%;"></div></div><span style="text-align:right;"><strong>0.52 µs</strong></span></div>
+          <div class="bar-row"><span>Signal-style</span><div class="bar-track"><div class="bar-fill yellow" style="width: 20.5%;"></div></div><span style="text-align:right;">3.9 µs</span></div>
+          <div class="bar-row"><span>ML-KEM-1024 decap</span><div class="bar-track"><div class="bar-fill" style="width: 100%;"></div></div><span style="text-align:right;">19 µs</span></div>
+        </div>
+      </div>
+
+      <!-- 4. Difficulty levels table -->
+      <h2>All 4 difficulty levels &amp; key sizes</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Level (suites)</th>
+              <th>Algorithms</th>
+              <th>Quantum-safe?</th>
+              <th class="num">Public key</th>
+              <th class="num">Secret v2</th>
+              <th class="num">CT ovh</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>lite</code> (<code>0x21</code>/<code>0x22</code>)</td>
+              <td>X25519 only</td>
+              <td><span class="level-badge warn">NOT quantum-safe</span></td>
+              <td class="num">42 B</td>
+              <td class="num">74 B</td>
+              <td class="num">135 B</td>
+            </tr>
+            <tr>
+              <td><code>compact</code> (<code>0x23</code>/<code>0x24</code>)</td>
+              <td>ML-KEM-768 + X25519</td>
+              <td><span class="level-badge">Yes · Cat 3</span></td>
+              <td class="num">1,230 B</td>
+              <td class="num">142 B</td>
+              <td class="num">1,227 B</td>
+            </tr>
+            <tr>
+              <td><code>balanced</code> (<code>0x25</code>/<code>0x26</code>)</td>
+              <td>ML-KEM-1024 + X25519</td>
+              <td><span class="level-badge">Yes · Cat 5</span></td>
+              <td class="num">1,614 B</td>
+              <td class="num">142 B</td>
+              <td class="num">1,707 B</td>
+            </tr>
+            <tr>
+              <td><strong><code>max</code> (default, <code>0x01</code>/<code>0x02</code>)</strong></td>
+              <td>ML-KEM-1024 + X25519 + Classic McEliece 6688128</td>
+              <td><span class="level-badge">Yes · Cat 5 · 3 families</span></td>
+              <td class="num">1,046,610 B</td>
+              <td class="num">14,078 B</td>
+              <td class="num">1,919 B</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <div class="note-box">
-        <strong>Why 0.001 ms one-shot is impossible for <code>max</code>:</strong>
-        Classic McEliece 6688128 decapsulation alone takes ~152–154 ms in pure Rust on this laptop CPU.
-        Running ML-KEM-1024 + X25519 in parallel (<code>rayon</code>) hides 100% of their latency behind McEliece.
-        For prebuilt WASM in Node.js v22.22.0 (measured separately, single-threaded):
-        <code>max</code> keygen 7,157 ms, encrypt 9.90 ms, decrypt 97.40 ms, session round-trip 0.0903 ms (~11,074 msg/s).
-        Raw Mermaid chart: <a href="https://github.com/alaminnna/qtala/blob/main/docs/BENCHMARKS.md">docs/BENCHMARKS.md</a>.
+        <strong>Honest notes &amp; limits:</strong>
+        <ul style="margin: 8px 0 0; padding-left: 20px;">
+          <li><strong>Max decrypt floor = Classic McEliece 6688128 decapsulation</strong> (84.8 ms on AMD EPYC 9D25; 1.2/sec under a 0.1 CPU cap — rate-limit untrusted decrypt endpoints and run Max decrypt for handshakes, not tight message loops).</li>
+          <li><strong>Median vs sustained:</strong> QTala&rsquo;s 64-key batch refills HKDF-SHA512 every 64th message, so sustained throughput (<strong>138,813 send+recv pairs/sec</strong> on 1 core, <strong>13,195 pairs/sec</strong> on 0.1 CPU) is always shown alongside median latency (<strong>0.52 µs</strong>).</li>
+          <li><strong>No independent external audit yet</strong> (<code>v0.10.0</code>, not <code>1.0</code>). Never claim &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;</li>
+        </ul>
       </div>
     </div>
   </main>
@@ -115,6 +245,22 @@
       </div>
     </div>
   </footer>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "base",
+      themeVariables: {
+        background: "#FAF6EC",
+        primaryColor: "#F7D847",
+        primaryTextColor: "#141310",
+        primaryBorderColor: "#141310",
+        lineColor: "#141310",
+        secondaryColor: "#F5EFE0",
+        tertiaryColor: "#E0231A"
+      }
+    });
+  </script>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>
