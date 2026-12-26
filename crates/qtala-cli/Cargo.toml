@@ -1,0 +1,12 @@
+[package]
+name = "qtala-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "QTala command-line file encryption"
+[[bin]]
+name = "qtala"
+path = "src/main.rs"
+[dependencies]
+qtala-core = { version = "0.9.0", path = "../qtala-core" }
+zeroize = "1"

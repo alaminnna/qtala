@@ -1,0 +1,31 @@
+[package]
+name = "qtala-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qtala-core = { path = "../crates/qtala-core" }
+
+[[bin]]
+name = "decrypt"
+path = "fuzz_targets/decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encrypt_arbitrary_pk"
+path = "fuzz_targets/encrypt_arbitrary_pk.rs"
+test = false
+doc = false
+bench = false
+
+# Detach from the parent workspace: cargo-fuzz builds this crate with
+# nightly + sanitizers and it must not be picked up by stable
+# `cargo test --workspace` / clippy / fmt runs.
+[workspace]

@@ -1,0 +1,742 @@
+//! QTala advanced modes: hybrid signatures, authenticated sender,
+//! and forward-secret sessions with a per-message symmetric ratchet.
+//!
+//! Identity: ML-DSA-87 (FIPS 204, Category 5) + Ed25519. Both
+//! signatures must verify (fail-closed); breaking sender
+//! authentication requires forging both.
+//!
+//! Session: root secret delivered inside a Triple Seal sealed-box,
+//! then direction-separated chain keys ratchet per message. Past
+//! message keys are erased as the chain advances (forward secrecy
+//! for past messages). A hybrid DH ratchet (fresh X25519 + ML-KEM-1024
+//! ephemeral keys, `rekey_offer`/`recv_rekey_offer`/
+//! `recv_rekey_response`) gives post-compromise security: after a
+//! completed rekey round-trip, a passive attacker who leaked the old
+//! state can no longer derive new message keys. Honest limits: an
+//! active attacker holding leaked state can substitute their own
+//! rekey keys (rekey offers are authenticated only by the current
+//! session chains, not by identity signatures), and messages must
+//! arrive in order; replay and out-of-order delivery are rejected.
+
+use crate::{
+    decrypt, encrypt_with_options, os_random, tag_secret_blob, verify_secret_tag, EncryptOptions,
+    Error, Result, SECRET_TAG_LEN, SUITE_AUTH_AES_GCM, SUITE_AUTH_CHACHA, SUITE_SEALED_AES_GCM,
+    SUITE_SEALED_CHACHA,
+};
+use aes_gcm::aead::{Aead as _, Payload};
+use aes_gcm::{Aes256Gcm, KeyInit as _};
+use chacha20poly1305::ChaCha20Poly1305;
+use ed25519_dalek::{
+    Signature as EdSig, Signer as _, SigningKey as EdSk, Verifier as _, VerifyingKey as EdVk,
+};
+use hkdf::Hkdf;
+use ml_dsa::{
+    Keypair as _, MlDsa87, Signature as MlSig, SignatureEncoding as _, SigningKey as MlSk,
+    VerifyingKey as MlVk,
+};
+use ml_kem::kem::{Decapsulate, Encapsulate, Kem};
+use ml_kem::KeyExport;
+use ml_kem::{DecapsulationKey1024, EncapsulationKey1024, MlKem1024};
+use sha2::{Digest, Sha512};
+use x25519_dalek::{EphemeralSecret, PublicKey as XPublic, StaticSecret};
+use zeroize::Zeroize;
+
+pub const MLDSA_VK_LEN: usize = 2592;
+pub const MLDSA_SIG_LEN: usize = 4627;
+pub const ED_VK_LEN: usize = 32;
+pub const ED_SIG_LEN: usize = 64;
+const VERSION: u8 = 1;
+const MAX_IDENTITY_PUBLIC_LEN: usize = 8192;
+const MAX_IDENTITY_SECRET_LEN: usize = 1024;
+const MAX_AUTH_CIPHERTEXT_LEN: usize = crate::MAX_CIPHERTEXT_LEN + 16384;
+
+fn put_blob(out: &mut Vec<u8>, blob: &[u8]) {
+    out.extend_from_slice(&(blob.len() as u32).to_le_bytes());
+    out.extend_from_slice(blob);
+}
+struct Rd<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+impl<'a> Rd<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let end = self.pos.checked_add(n).ok_or(Error::InvalidFormat)?;
+        if end > self.buf.len() {
+            return Err(Error::InvalidFormat);
+        }
+        let s = &self.buf[self.pos..end];
+        self.pos = end;
+        Ok(s)
+    }
+    fn blob_exact(&mut self, expected: usize) -> Result<&'a [u8]> {
+        let len = u32::from_le_bytes(self.take(4)?.try_into().unwrap()) as usize;
+        if len != expected {
+            return Err(Error::InvalidFormat);
+        }
+        self.take(len)
+    }
+    fn done(&self) -> Result<()> {
+        if self.pos != self.buf.len() {
+            Err(Error::InvalidFormat)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+// ---------- identity ----------
+pub struct IdentityKeypair {
+    pub public: Vec<u8>,
+    pub secret: Vec<u8>,
+}
+impl Drop for IdentityKeypair {
+    fn drop(&mut self) {
+        self.secret.zeroize();
+    }
+}
+
+pub fn identity_keypair() -> Result<IdentityKeypair> {
+    let mut ml_seed = [0u8; 32];
+    os_random(&mut ml_seed)?;
+    let ml_sk = MlSk::<MlDsa87>::from_seed(&ml_seed.into());
+    let ml_vk = ml_sk.verifying_key().encode();
+    let mut ed_seed = [0u8; 32];
+    os_random(&mut ed_seed)?;
+    let ed_sk = EdSk::from_bytes(&ed_seed);
+    let ed_vk = ed_sk.verifying_key().to_bytes();
+
+    let mut public = Vec::new();
+    public.extend_from_slice(b"QTALAIDP");
+    public.push(VERSION);
+    put_blob(&mut public, ml_vk.as_ref());
+    public.extend_from_slice(&ed_vk);
+    let mut secret = Vec::new();
+    secret.extend_from_slice(b"QTALAIDS");
+    secret.push(2); // v2: integrity-tagged (see crate::tag_secret_blob)
+    secret.push(0); // suite/flags byte, keeps tag header layout uniform
+    secret.extend_from_slice(&ml_seed);
+    secret.extend_from_slice(&ed_seed);
+    tag_secret_blob(&mut secret);
+    ml_seed.zeroize();
+    ed_seed.zeroize();
+    Ok(IdentityKeypair { public, secret })
+}
+
+fn parse_identity_public(buf: &[u8]) -> Result<(&[u8], [u8; 32])> {
+    if buf.len() > MAX_IDENTITY_PUBLIC_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let mut r = Rd { buf, pos: 0 };
+    if r.take(8)? != b"QTALAIDP" || r.take(1)?[0] != VERSION {
+        return Err(Error::InvalidFormat);
+    }
+    let ml = r.blob_exact(MLDSA_VK_LEN)?;
+    let ed: [u8; 32] = r.take(32)?.try_into().unwrap();
+    r.done()?;
+    Ok((ml, ed))
+}
+fn parse_identity_secret(buf: &[u8]) -> Result<([u8; 32], [u8; 32])> {
+    if buf.len() > MAX_IDENTITY_SECRET_LEN || buf.len() < 9 || &buf[..8] != b"QTALAIDS" {
+        return Err(Error::InvalidFormat);
+    }
+    // v2: integrity tag verified first. v1 legacy accepted for
+    // compatibility; migrate with upgrade_identity_secret_blob.
+    let body = match buf[8] {
+        2 => {
+            verify_secret_tag(buf)?;
+            &buf[..buf.len() - SECRET_TAG_LEN]
+        }
+        VERSION => buf,
+        _ => return Err(Error::UnsupportedVersion),
+    };
+    let mut r = Rd { buf: body, pos: 9 };
+    if body[8] == 2 && r.take(1)?[0] != 0 {
+        return Err(Error::InvalidFormat);
+    }
+    let ml: [u8; 32] = r.take(32)?.try_into().unwrap();
+    let ed: [u8; 32] = r.take(32)?.try_into().unwrap();
+    r.done()?;
+    Ok((ml, ed))
+}
+
+/// Upgrade a legacy v1 identity secret blob to tagged v2 format.
+pub fn upgrade_identity_secret_blob(secret: &[u8]) -> Result<Vec<u8>> {
+    if secret.len() < 9 || &secret[..8] != b"QTALAIDS" {
+        return Err(Error::InvalidKey);
+    }
+    match secret[8] {
+        2 => {
+            parse_identity_secret(secret)?;
+            Ok(secret.to_vec())
+        }
+        VERSION => {
+            parse_identity_secret(secret)?;
+            let mut out = Vec::new();
+            out.extend_from_slice(&secret[..8]);
+            out.push(2);
+            out.push(0);
+            out.extend_from_slice(&secret[9..]);
+            tag_secret_blob(&mut out);
+            Ok(out)
+        }
+        _ => Err(Error::UnsupportedVersion),
+    }
+}
+
+/// Detached hybrid signature. Both ML-DSA-87 and Ed25519 sign a
+/// domain-separated digest of the message.
+pub fn sign(identity_secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    if message.len() > crate::MAX_MESSAGE_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let (mut ml_seed, mut ed_seed) = parse_identity_secret(identity_secret)?;
+    let digest = sign_digest(message);
+    let ml_sk = MlSk::<MlDsa87>::from_seed(&ml_seed.into());
+    let ml_sig = ml_sk.sign(&digest);
+    let ed_sk = EdSk::from_bytes(&ed_seed);
+    let ed_sig = ed_sk.sign(&digest);
+    ml_seed.zeroize();
+    ed_seed.zeroize();
+    let mut out = Vec::new();
+    out.extend_from_slice(b"QTALASIG");
+    out.push(VERSION);
+    put_blob(&mut out, ml_sig.to_bytes().as_ref());
+    out.extend_from_slice(&ed_sig.to_bytes());
+    Ok(out)
+}
+
+fn sign_digest(message: &[u8]) -> Vec<u8> {
+    let mut h = Sha512::new();
+    h.update(b"QTala v1 hybrid signature context");
+    h.update((message.len() as u64).to_le_bytes());
+    h.update(message);
+    h.finalize().to_vec()
+}
+
+/// Verify a detached hybrid signature. Fail-closed: both must pass.
+pub fn verify(identity_public: &[u8], message: &[u8], signature: &[u8]) -> Result<()> {
+    if message.len() > crate::MAX_MESSAGE_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let (ml_vk_bytes, ed_vk_bytes) = parse_identity_public(identity_public)?;
+    let mut r = Rd {
+        buf: signature,
+        pos: 0,
+    };
+    if r.take(8)? != b"QTALASIG" || r.take(1)?[0] != VERSION {
+        return Err(Error::InvalidFormat);
+    }
+    let ml_sig_bytes = r.blob_exact(MLDSA_SIG_LEN)?;
+    let ed_sig_bytes: [u8; 64] = r.take(64)?.try_into().unwrap();
+    r.done()?;
+    let digest = sign_digest(message);
+    let ml_vk_arr: &ml_dsa::EncodedVerifyingKey<MlDsa87> =
+        ml_vk_bytes.try_into().map_err(|_| Error::InvalidKey)?;
+    let ml_vk = MlVk::<MlDsa87>::decode(ml_vk_arr);
+    let ml_sig = MlSig::<MlDsa87>::try_from(ml_sig_bytes).map_err(|_| Error::DecryptionFailed)?;
+    ml_vk
+        .verify(&digest, &ml_sig)
+        .map_err(|_| Error::DecryptionFailed)?;
+    let ed_vk = EdVk::from_bytes(&ed_vk_bytes).map_err(|_| Error::InvalidKey)?;
+    // verify_strict rejects small-order / non-canonical points.
+    ed_vk
+        .verify_strict(&digest, &EdSig::from_bytes(&ed_sig_bytes))
+        .map_err(|_| Error::DecryptionFailed)?;
+    Ok(())
+}
+
+// ---------- authenticated sender (suites 0x03 / 0x04) ----------
+/// Encrypt with sender authentication. Outer suite 0x03 (AES) or
+/// 0x04 (ChaCha) wraps a sealed-box ciphertext and a hybrid
+/// signature over the whole inner ciphertext plus recipient key
+/// hash, so ciphertexts cannot be transplanted to another recipient.
+pub fn encrypt_authenticated(
+    recipient_public: &[u8],
+    sender_identity_secret: &[u8],
+    message: &[u8],
+) -> Result<Vec<u8>> {
+    encrypt_authenticated_with_options(
+        recipient_public,
+        sender_identity_secret,
+        message,
+        EncryptOptions::default(),
+    )
+}
+
+pub fn encrypt_authenticated_with_options(
+    recipient_public: &[u8],
+    sender_identity_secret: &[u8],
+    message: &[u8],
+    opts: EncryptOptions,
+) -> Result<Vec<u8>> {
+    // Derive sender public from secret to bind identity in header hash.
+    let (mut ml_seed, mut ed_seed) = parse_identity_secret(sender_identity_secret)?;
+    let ml_vk = MlSk::<MlDsa87>::from_seed(&ml_seed.into())
+        .verifying_key()
+        .encode();
+    let ed_vk = EdSk::from_bytes(&ed_seed).verifying_key().to_bytes();
+    ml_seed.zeroize();
+    ed_seed.zeroize();
+    let mut sender_public = Vec::new();
+    sender_public.extend_from_slice(b"QTALAIDP");
+    sender_public.push(VERSION);
+    put_blob(&mut sender_public, ml_vk.as_ref());
+    sender_public.extend_from_slice(&ed_vk);
+
+    let inner = encrypt_with_options(recipient_public, message, opts)?;
+    let inner_suite = inner.get(9).copied().ok_or(Error::InvalidFormat)?;
+    let outer_suite = match inner_suite {
+        SUITE_SEALED_AES_GCM => SUITE_AUTH_AES_GCM,
+        SUITE_SEALED_CHACHA => SUITE_AUTH_CHACHA,
+        _ => return Err(Error::UnsupportedSuite),
+    };
+    let mut signed = Vec::new();
+    signed.extend_from_slice(b"QTala v1 authenticated ciphertext");
+    signed.extend_from_slice(&Sha512::digest(recipient_public));
+    signed.extend_from_slice(&Sha512::digest(&sender_public));
+    signed.extend_from_slice(&inner);
+    let signature = sign(sender_identity_secret, &signed)?;
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"QTALAACT");
+    out.push(VERSION);
+    out.push(outer_suite);
+    out.extend_from_slice(&Sha512::digest(&sender_public));
+    put_blob(&mut out, &inner);
+    put_blob(&mut out, &signature);
+    Ok(out)
+}
+
+/// Decrypt an authenticated ciphertext. The expected sender identity
+/// public key must be supplied out-of-band; both signatures verify
+/// before any decryption is attempted.
+pub fn decrypt_authenticated(
+    recipient_secret: &[u8],
+    recipient_public: &[u8],
+    sender_identity_public: &[u8],
+    ciphertext: &[u8],
+) -> Result<Vec<u8>> {
+    if ciphertext.len() > MAX_AUTH_CIPHERTEXT_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    parse_identity_public(sender_identity_public)?;
+    let mut r = Rd {
+        buf: ciphertext,
+        pos: 0,
+    };
+    if r.take(8)? != b"QTALAACT" || r.take(1)?[0] != VERSION {
+        return Err(Error::InvalidFormat);
+    }
+    let outer_suite = r.take(1)?[0];
+    if outer_suite != SUITE_AUTH_AES_GCM && outer_suite != SUITE_AUTH_CHACHA {
+        return Err(Error::UnsupportedSuite);
+    }
+    let sender_hash = r.take(64)?;
+    if sender_hash != Sha512::digest(sender_identity_public).as_slice() {
+        return Err(Error::DecryptionFailed);
+    }
+    let inner_len = u32::from_le_bytes(r.take(4)?.try_into().unwrap()) as usize;
+    if inner_len > crate::MAX_CIPHERTEXT_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let inner = r.take(inner_len)?;
+    let sig_len = u32::from_le_bytes(r.take(4)?.try_into().unwrap()) as usize;
+    if sig_len > 8192 {
+        return Err(Error::InvalidFormat);
+    }
+    let signature = r.take(sig_len)?;
+    r.done()?;
+    let expected_inner = match outer_suite {
+        SUITE_AUTH_AES_GCM => SUITE_SEALED_AES_GCM,
+        _ => SUITE_SEALED_CHACHA,
+    };
+    if inner.get(9).copied() != Some(expected_inner) {
+        return Err(Error::UnsupportedSuite);
+    }
+    let mut signed = Vec::new();
+    signed.extend_from_slice(b"QTala v1 authenticated ciphertext");
+    signed.extend_from_slice(&Sha512::digest(recipient_public));
+    signed.extend_from_slice(&Sha512::digest(sender_identity_public));
+    signed.extend_from_slice(inner);
+    verify(sender_identity_public, &signed, signature)?;
+    decrypt(recipient_secret, inner)
+}
+
+// ---------- session with per-message ratchet ----------
+const SESSION_SUITE_AES: u8 = 0x11;
+const SESSION_SUITE_CHACHA: u8 = 0x12;
+
+fn hkdf32(salt: &[u8], ikm: &[u8], info: &[u8]) -> [u8; 32] {
+    let hk = Hkdf::<Sha512>::new(Some(salt), ikm);
+    let mut out = [0u8; 32];
+    hk.expand(info, &mut out)
+        .expect("32-byte HKDF output is valid");
+    out
+}
+
+pub struct Session {
+    session_id: [u8; 16],
+    suite: u8,
+    initiator: bool,
+    epoch: u64,
+    send_chain: [u8; 32],
+    recv_chain: [u8; 32],
+    send_counter: u64,
+    recv_counter: u64,
+    // Pending rekey ephemeral secrets (zeroized on completion/drop).
+    pending_mlkem_seed: Option<[u8; 64]>,
+    pending_x_sk: Option<[u8; 32]>,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.send_chain.zeroize();
+        self.recv_chain.zeroize();
+        if let Some(mut v) = self.pending_mlkem_seed.take() {
+            v.zeroize();
+        }
+        if let Some(mut v) = self.pending_x_sk.take() {
+            v.zeroize();
+        }
+    }
+}
+
+impl Session {
+    fn from_root(root: &[u8; 32], session_id: [u8; 16], suite: u8, initiator: bool) -> Self {
+        let salt = Sha512::digest(session_id);
+        let a = hkdf32(&salt, root, b"QTala v1 session chain A");
+        let b = hkdf32(&salt, root, b"QTala v1 session chain B");
+        let (send_chain, recv_chain) = if initiator { (a, b) } else { (b, a) };
+        Session {
+            session_id,
+            suite,
+            initiator,
+            epoch: 0,
+            send_chain,
+            recv_chain,
+            send_counter: 0,
+            recv_counter: 0,
+            pending_mlkem_seed: None,
+            pending_x_sk: None,
+        }
+    }
+
+    /// Start a session to a recipient. Returns (session, handshake)
+    /// where handshake is a Triple Seal sealed-box to deliver.
+    pub fn initiate(recipient_public: &[u8]) -> Result<(Self, Vec<u8>)> {
+        Self::initiate_with_suite(recipient_public, SUITE_SEALED_AES_GCM)
+    }
+    pub fn initiate_with_suite(
+        recipient_public: &[u8],
+        sealed_suite: u8,
+    ) -> Result<(Self, Vec<u8>)> {
+        let suite = match sealed_suite {
+            SUITE_SEALED_AES_GCM => SESSION_SUITE_AES,
+            SUITE_SEALED_CHACHA => SESSION_SUITE_CHACHA,
+            _ => return Err(Error::UnsupportedSuite),
+        };
+        let mut root = [0u8; 32];
+        os_random(&mut root)?;
+        let mut session_id = [0u8; 16];
+        os_random(&mut session_id)?;
+        let mut init = Vec::new();
+        init.extend_from_slice(b"QTALASES");
+        init.push(VERSION);
+        init.push(suite);
+        init.extend_from_slice(&session_id);
+        init.extend_from_slice(&root);
+        let handshake = encrypt_with_options(
+            recipient_public,
+            &init,
+            EncryptOptions {
+                pad_to_bucket: true,
+            },
+        )?;
+        init.zeroize();
+        let session = Self::from_root(&root, session_id, suite, true);
+        root.zeroize();
+        Ok((session, handshake))
+    }
+
+    /// Accept a session handshake with the recipient secret key.
+    pub fn accept(recipient_secret: &[u8], handshake: &[u8]) -> Result<Self> {
+        let mut init = decrypt(recipient_secret, handshake)?;
+        let parsed = (|| -> Result<(u8, [u8; 16], [u8; 32])> {
+            let mut r = Rd { buf: &init, pos: 0 };
+            if r.take(8)? != b"QTALASES" || r.take(1)?[0] != VERSION {
+                return Err(Error::InvalidFormat);
+            }
+            let suite = r.take(1)?[0];
+            if suite != SESSION_SUITE_AES && suite != SESSION_SUITE_CHACHA {
+                return Err(Error::UnsupportedSuite);
+            }
+            let sid: [u8; 16] = r.take(16)?.try_into().unwrap();
+            let root: [u8; 32] = r.take(32)?.try_into().unwrap();
+            r.done()?;
+            Ok((suite, sid, root))
+        })();
+        init.zeroize();
+        let (suite, sid, mut root) = parsed?;
+        let session = Self::from_root(&root, sid, suite, false);
+        root.zeroize();
+        Ok(session)
+    }
+
+    pub fn session_id(&self) -> [u8; 16] {
+        self.session_id
+    }
+
+    fn ratchet(chain: &mut [u8; 32], counter: u64) -> [u8; 32] {
+        let mut info = b"QTala v1 session message key".to_vec();
+        info.extend_from_slice(&counter.to_le_bytes());
+        let msg_key = hkdf32(&[], chain, &info);
+        let next = hkdf32(&[], chain, b"QTala v1 session chain next");
+        chain.zeroize();
+        *chain = next;
+        msg_key
+    }
+
+    pub fn send(&mut self, message: &[u8]) -> Result<Vec<u8>> {
+        if message.len() > crate::MAX_MESSAGE_LEN {
+            return Err(Error::InvalidFormat);
+        }
+        let counter = self.send_counter;
+        let mut key = Self::ratchet(&mut self.send_chain, counter);
+        self.send_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
+        let mut nonce = [0u8; 12];
+        os_random(&mut nonce)?;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"QTALAMSG");
+        out.push(VERSION);
+        out.push(self.suite);
+        out.extend_from_slice(&self.session_id);
+        out.extend_from_slice(&counter.to_le_bytes());
+        out.extend_from_slice(&nonce);
+        let aad = out.clone();
+        let ct = match self.suite {
+            SESSION_SUITE_AES => Aes256Gcm::new_from_slice(&key)
+                .map_err(|_| Error::InvalidKey)?
+                .encrypt(
+                    (&nonce).into(),
+                    Payload {
+                        msg: message,
+                        aad: &aad,
+                    },
+                ),
+            _ => ChaCha20Poly1305::new_from_slice(&key)
+                .map_err(|_| Error::InvalidKey)?
+                .encrypt(
+                    (&nonce).into(),
+                    Payload {
+                        msg: message,
+                        aad: &aad,
+                    },
+                ),
+        }
+        .map_err(|_| Error::DecryptionFailed)?;
+        key.zeroize();
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Receive the next message. Strictly in-order: replayed or
+    /// out-of-order counters are rejected and do not advance state.
+    pub fn recv(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>> {
+        if ciphertext.len() > crate::MAX_CIPHERTEXT_LEN {
+            return Err(Error::InvalidFormat);
+        }
+        let mut r = Rd {
+            buf: ciphertext,
+            pos: 0,
+        };
+        if r.take(8)? != b"QTALAMSG" || r.take(1)?[0] != VERSION {
+            return Err(Error::InvalidFormat);
+        }
+        if r.take(1)?[0] != self.suite {
+            return Err(Error::UnsupportedSuite);
+        }
+        if r.take(16)? != self.session_id {
+            return Err(Error::DecryptionFailed);
+        }
+        let counter = u64::from_le_bytes(r.take(8)?.try_into().unwrap());
+        if counter != self.recv_counter {
+            return Err(Error::DecryptionFailed);
+        }
+        let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+        let header_len = r.pos;
+        let (aad, body) = ciphertext.split_at(header_len);
+        // Derive on a copy so failed authentication does not advance
+        // the chain (an attacker must not be able to desync a session
+        // with garbage); commit only after AEAD succeeds.
+        let mut trial_chain = self.recv_chain;
+        let mut key = Self::ratchet(&mut trial_chain, counter);
+        let pt = match self.suite {
+            SESSION_SUITE_AES => Aes256Gcm::new_from_slice(&key)
+                .map_err(|_| Error::InvalidKey)?
+                .decrypt((&nonce).into(), Payload { msg: body, aad }),
+            _ => ChaCha20Poly1305::new_from_slice(&key)
+                .map_err(|_| Error::InvalidKey)?
+                .decrypt((&nonce).into(), Payload { msg: body, aad }),
+        };
+        key.zeroize();
+        let pt = pt.map_err(|_| Error::DecryptionFailed)?;
+        self.recv_chain.zeroize();
+        self.recv_chain = trial_chain;
+        self.recv_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
+        Ok(pt)
+    }
+    /// Current rekey epoch (0 = initial handshake chains).
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    fn apply_rekey(&mut self, new_epoch: u64, ss_mlkem: &[u8], ss_x: &[u8]) {
+        // Fresh root from the hybrid ephemeral secrets only; the old
+        // chains contribute nothing, which is what heals the session
+        // after a state leak (post-compromise security vs a passive
+        // attacker). Transcript binds session id + epoch.
+        let mut salt_hasher = Sha512::new();
+        salt_hasher.update(b"QTala v1 session rekey");
+        salt_hasher.update(self.session_id);
+        salt_hasher.update(new_epoch.to_le_bytes());
+        let salt = salt_hasher.finalize();
+        let mut ikm = Vec::with_capacity(64);
+        ikm.extend_from_slice(ss_mlkem);
+        ikm.extend_from_slice(ss_x);
+        let root = hkdf32(&salt, &ikm, b"QTala v1 session rekey root");
+        ikm.zeroize();
+        let fresh = Self::from_root(&root, self.session_id, self.suite, self.initiator);
+        self.send_chain.zeroize();
+        self.recv_chain.zeroize();
+        self.send_chain = fresh.send_chain;
+        self.recv_chain = fresh.recv_chain;
+        self.epoch = new_epoch;
+        // Counters keep increasing across epochs so a replayed
+        // pre-rekey message also fails the counter check.
+    }
+
+    /// Start a hybrid DH rekey: returns a wire message (send it like
+    /// any session message) carrying fresh ephemeral ML-KEM-1024 +
+    /// X25519 public keys. The peer answers with `recv_rekey_offer`;
+    /// finish with `recv_rekey_response`. Quiesce normal messages
+    /// during the round-trip: the peer switches chains as soon as it
+    /// answers, this side switches when the response arrives.
+    /// Only one rekey may be pending at a time.
+    pub fn rekey_offer(&mut self) -> Result<Vec<u8>> {
+        if self.pending_mlkem_seed.is_some() {
+            return Err(Error::InvalidFormat);
+        }
+        let (dk, ek) = MlKem1024::generate_keypair();
+        let ek_bytes = ek.to_bytes();
+        let dk_seed = dk.to_bytes();
+        let x_sk = StaticSecret::random();
+        let x_pk = XPublic::from(&x_sk);
+        let new_epoch = self.epoch.checked_add(1).ok_or(Error::InvalidFormat)?;
+        let mut plain = Vec::new();
+        plain.extend_from_slice(b"QTALARKO");
+        plain.push(VERSION);
+        plain.extend_from_slice(&new_epoch.to_le_bytes());
+        put_blob(&mut plain, ek_bytes.as_ref());
+        plain.extend_from_slice(x_pk.as_bytes());
+        let wire = self.send(&plain)?;
+        let mut seed = [0u8; 64];
+        seed.copy_from_slice(dk_seed.as_ref());
+        self.pending_mlkem_seed = Some(seed);
+        self.pending_x_sk = Some(x_sk.to_bytes());
+        Ok(wire)
+    }
+
+    /// Answer a peer rekey offer: encapsulates to the fresh keys,
+    /// returns the response wire message, and switches this side to
+    /// the new chains immediately (the response itself is sent on
+    /// the old chains first).
+    pub fn recv_rekey_offer(&mut self, wire: &[u8]) -> Result<Vec<u8>> {
+        let plain = self.recv(wire)?;
+        let parsed = (|| -> Result<(u64, Vec<u8>, [u8; 32])> {
+            let mut r = Rd {
+                buf: &plain,
+                pos: 0,
+            };
+            if r.take(8)? != b"QTALARKO" || r.take(1)?[0] != VERSION {
+                return Err(Error::InvalidFormat);
+            }
+            let epoch = u64::from_le_bytes(r.take(8)?.try_into().unwrap());
+            let ek = r.blob_exact(crate::MLKEM_EK_LEN)?.to_vec();
+            let x_pk: [u8; 32] = r.take(32)?.try_into().unwrap();
+            r.done()?;
+            Ok((epoch, ek, x_pk))
+        })();
+        let (epoch, ek_bytes, x_pk) = parsed?;
+        if epoch != self.epoch.checked_add(1).ok_or(Error::InvalidFormat)? {
+            return Err(Error::DecryptionFailed);
+        }
+        let ek_arr: &ml_kem::Key<EncapsulationKey1024> = ek_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| Error::InvalidKey)?;
+        let ek = EncapsulationKey1024::new(ek_arr).map_err(|_| Error::InvalidKey)?;
+        let (ct, ss1) = ek.encapsulate();
+        let eph = EphemeralSecret::random();
+        let eph_pk = XPublic::from(&eph);
+        let ss2 = eph.diffie_hellman(&XPublic::from(x_pk));
+        if !ss2.was_contributory() {
+            return Err(Error::InvalidKey);
+        }
+        let mut plain = Vec::new();
+        plain.extend_from_slice(b"QTALARKR");
+        plain.push(VERSION);
+        plain.extend_from_slice(&epoch.to_le_bytes());
+        put_blob(&mut plain, ct.as_ref());
+        plain.extend_from_slice(eph_pk.as_bytes());
+        let response = self.send(&plain)?;
+        self.apply_rekey(epoch, ss1.as_ref(), ss2.as_bytes());
+        Ok(response)
+    }
+
+    /// Finish a rekey started with `rekey_offer`. On success this
+    /// side switches to the new chains and the ephemeral secrets
+    /// are erased. A tampered response fails AEAD in `recv` and
+    /// leaves session state (and the pending rekey) untouched.
+    pub fn recv_rekey_response(&mut self, wire: &[u8]) -> Result<()> {
+        let seed = self.pending_mlkem_seed.ok_or(Error::InvalidFormat)?;
+        let x_sk_bytes = self.pending_x_sk.ok_or(Error::InvalidFormat)?;
+        let plain = self.recv(wire)?;
+        let parsed = (|| -> Result<(u64, Vec<u8>, [u8; 32])> {
+            let mut r = Rd {
+                buf: &plain,
+                pos: 0,
+            };
+            if r.take(8)? != b"QTALARKR" || r.take(1)?[0] != VERSION {
+                return Err(Error::InvalidFormat);
+            }
+            let epoch = u64::from_le_bytes(r.take(8)?.try_into().unwrap());
+            let ct = r.blob_exact(crate::MLKEM_CT_LEN)?.to_vec();
+            let eph_pk: [u8; 32] = r.take(32)?.try_into().unwrap();
+            r.done()?;
+            Ok((epoch, ct, eph_pk))
+        })();
+        let (epoch, ct_bytes, eph_pk) = parsed?;
+        if epoch != self.epoch.checked_add(1).ok_or(Error::InvalidFormat)? {
+            return Err(Error::DecryptionFailed);
+        }
+        let seed_arr: &ml_kem::Seed = (&seed).into();
+        let dk = DecapsulationKey1024::from_seed(*seed_arr);
+        let ct_arr: &ml_kem::Ciphertext<MlKem1024> = ct_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| Error::InvalidKey)?;
+        let ss1 = dk.decapsulate(ct_arr);
+        let x_sk = StaticSecret::from(x_sk_bytes);
+        let ss2 = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+        if !ss2.was_contributory() {
+            return Err(Error::DecryptionFailed);
+        }
+        self.apply_rekey(epoch, ss1.as_ref(), ss2.as_bytes());
+        if let Some(mut v) = self.pending_mlkem_seed.take() {
+            v.zeroize();
+        }
+        if let Some(mut v) = self.pending_x_sk.take() {
+            v.zeroize();
+        }
+        Ok(())
+    }
+}

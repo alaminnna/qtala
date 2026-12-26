@@ -1,0 +1,13 @@
+/target
+**/target
+# Generated WASM builds (wasm-bindgen output, regenerated at release
+# time; pkg-npm/ is the old v0.1.0 Node build, the rest are v0.9.0)
+pkg-npm/
+pkg-npm-nodejs/
+pkg-npm-web/
+pkg-npm-bundler/
+*.whl
+# cargo-fuzz outputs (seeds are regenerated locally; crashes in artifacts/)
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/

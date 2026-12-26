@@ -1,0 +1,769 @@
+//! QTala core: triple-hybrid post-quantum encryption composition.
+//!
+//! Layers (QTala Triple Seal):
+//! - ML-KEM-1024 (NIST FIPS 203, Category 5) via RustCrypto `ml-kem`
+//! - X25519 via `x25519-dalek`
+//! - Classic McEliece 6688128 via `classic-mceliece-rust`
+//!
+//! Combiner: HKDF-SHA512 with transcript binding.
+//! Message layer: AES-256-GCM or ChaCha20-Poly1305. Sealed box
+//! (suites 0x01/0x02) here; authenticated sender (0x03/0x04),
+//! identity signatures, and sessions in `advanced`.
+//!
+//! No home-grown primitives. Honest claim: never "unbreakable";
+//! breaking QTala must require breaking three unrelated maths
+//! problems at once. Not yet independently audited.
+
+use aes_gcm::aead::{Aead as AesAead, Payload as AesPayload};
+use aes_gcm::{Aes256Gcm, KeyInit as AesKeyInit};
+use chacha20poly1305::ChaCha20Poly1305;
+use hkdf::Hkdf;
+use ml_kem::kem::{Decapsulate, Encapsulate, Kem};
+use ml_kem::KeyExport;
+use ml_kem::{DecapsulationKey1024, EncapsulationKey1024, MlKem1024};
+use sha2::{Digest, Sha512};
+use x25519_dalek::{EphemeralSecret, PublicKey as XPublic, StaticSecret};
+use zeroize::Zeroize;
+
+/// Sealed-box (anonymous sender) + AES-256-GCM. Default mode.
+pub const SUITE_SEALED_AES_GCM: u8 = 0x01;
+/// Sealed-box (anonymous sender) + ChaCha20-Poly1305.
+pub const SUITE_SEALED_CHACHA: u8 = 0x02;
+/// Authenticated-sender mode + AES-256-GCM (outer wrapper; see `advanced`).
+pub const SUITE_AUTH_AES_GCM: u8 = 0x03;
+/// Authenticated-sender mode + ChaCha20-Poly1305 (outer wrapper).
+pub const SUITE_AUTH_CHACHA: u8 = 0x04;
+pub const SUITE_AES_GCM: u8 = SUITE_SEALED_AES_GCM;
+pub const SUITE_CHACHA: u8 = SUITE_SEALED_CHACHA;
+const VERSION: u8 = 1;
+pub const FLAG_PADDED: u8 = 0x01;
+// Exact component sizes (header-first strict parsing, size caps)
+pub const MLKEM_EK_LEN: usize = 1568;
+pub const MLKEM_CT_LEN: usize = 1568;
+pub const MLKEM_SEED_LEN: usize = 64;
+pub const MAX_PUBLIC_KEY_LEN: usize = 1_100_000;
+pub const MAX_SECRET_KEY_LEN: usize = 20_000;
+pub const MAX_CIPHERTEXT_LEN: usize = 64 * 1024 * 1024 + 4096;
+pub const MAX_MESSAGE_LEN: usize = 64 * 1024 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    InvalidFormat,
+    UnsupportedVersion,
+    UnsupportedSuite,
+    InvalidKey,
+    DecryptionFailed,
+    RandomFailed,
+}
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+impl std::error::Error for Error {}
+pub type Result<T> = core::result::Result<T, Error>;
+
+fn os_random(buf: &mut [u8]) -> Result<()> {
+    getrandom::fill(buf).map_err(|_| Error::RandomFailed)
+}
+
+// ---------- secret-blob integrity tag ----------
+// New secret blobs are format version 2: the v1 body followed by a
+// 32-byte HMAC-SHA512 tag (truncated) keyed by the secret material
+// itself. This detects corruption/tampering of a stored blob before
+// any decapsulation is attempted. Honest limit: anyone holding the
+// whole blob can recompute the tag, so this is integrity against
+// accidental or blind modification, NOT password protection. For
+// authenticated protection at rest use `wrap_secret` with a
+// high-entropy passphrase (or an external KMS/HSM).
+pub const SECRET_TAG_LEN: usize = 32;
+const SECRET_VERSION: u8 = 2;
+
+pub(crate) fn hmac_sha512_trunc(key: &[u8], msg: &[u8]) -> [u8; SECRET_TAG_LEN] {
+    let mut k = [0u8; 128];
+    if key.len() > 128 {
+        k[..64].copy_from_slice(&Sha512::digest(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 128];
+    let mut opad = [0x5cu8; 128];
+    for i in 0..128 {
+        ipad[i] ^= k[i];
+        opad[i] ^= k[i];
+    }
+    k.zeroize();
+    let mut h = Sha512::new();
+    h.update(ipad);
+    h.update(msg);
+    let inner = h.finalize();
+    let mut h = Sha512::new();
+    h.update(opad);
+    h.update(inner);
+    let out = h.finalize();
+    let mut tag = [0u8; SECRET_TAG_LEN];
+    tag.copy_from_slice(&out[..SECRET_TAG_LEN]);
+    tag
+}
+
+/// Append the integrity tag to a secret blob body whose version byte
+/// is already SECRET_VERSION. Key material = everything after the
+/// 10-byte header (magic || version || suite/flags).
+pub(crate) fn tag_secret_blob(body: &mut Vec<u8>) {
+    let mut key = Vec::new();
+    key.extend_from_slice(b"QTala v2 secret blob integrity");
+    key.extend_from_slice(&body[10..]);
+    let tag = hmac_sha512_trunc(&key, body);
+    key.zeroize();
+    body.extend_from_slice(&tag);
+}
+
+/// Verify a version-2 secret blob tag in constant time.
+pub(crate) fn verify_secret_tag(buf: &[u8]) -> Result<()> {
+    if buf.len() <= 10 + SECRET_TAG_LEN {
+        return Err(Error::InvalidKey);
+    }
+    let (body, tag) = buf.split_at(buf.len() - SECRET_TAG_LEN);
+    let mut key = Vec::new();
+    key.extend_from_slice(b"QTala v2 secret blob integrity");
+    key.extend_from_slice(&body[10..]);
+    let expected = hmac_sha512_trunc(&key, body);
+    key.zeroize();
+    let mut acc = 0u8;
+    for i in 0..SECRET_TAG_LEN {
+        acc |= expected[i] ^ tag[i];
+    }
+    if acc != 0 {
+        return Err(Error::InvalidKey);
+    }
+    Ok(())
+}
+
+/// Upgrade a legacy v1 secret blob (no integrity tag) to the
+/// tagged v2 format. Already-v2 blobs are verified and returned
+/// unchanged. Use this to migrate stored keys; new keypairs are
+/// always emitted as v2.
+pub fn upgrade_secret_blob(secret: &[u8]) -> Result<Vec<u8>> {
+    if secret.len() < 10 || &secret[..8] != b"QTALASK1" {
+        return Err(Error::InvalidKey);
+    }
+    match secret[8] {
+        SECRET_VERSION => {
+            parse_secret(secret)?;
+            Ok(secret.to_vec())
+        }
+        VERSION => {
+            parse_secret(secret)?; // validate structure first
+            let mut out = secret.to_vec();
+            out[8] = SECRET_VERSION;
+            tag_secret_blob(&mut out);
+            Ok(out)
+        }
+        _ => Err(Error::UnsupportedVersion),
+    }
+}
+
+/// Authenticated wrapping of a secret blob under a passphrase:
+/// AES-256-GCM with a key from HKDF-SHA512(passphrase, random salt).
+/// WARNING: HKDF is not a password-stretching KDF. Use only a
+/// high-entropy passphrase (e.g. generated, >=128 bits) or wrap
+/// with an external KMS/HSM instead. Wrong passphrase or any
+/// tampering is rejected by the AEAD tag.
+pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
+    if secret.len() > MAX_SECRET_KEY_LEN || passphrase.is_empty() {
+        return Err(Error::InvalidFormat);
+    }
+    parse_secret(secret)?;
+    let mut salt = [0u8; 32];
+    os_random(&mut salt)?;
+    let mut nonce = [0u8; 12];
+    os_random(&mut nonce)?;
+    let mut header = Vec::new();
+    header.extend_from_slice(b"QTALAWP1");
+    header.push(VERSION);
+    header.extend_from_slice(&salt);
+    header.extend_from_slice(&nonce);
+    let hk = Hkdf::<Sha512>::new(Some(&salt), passphrase);
+    let mut key = [0u8; 32];
+    hk.expand(b"QTala v1 secret wrap key", &mut key)
+        .expect("32-byte HKDF output is valid");
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+    let ct = cipher.encrypt(
+        (&nonce).into(),
+        AesPayload {
+            msg: secret,
+            aad: &header,
+        },
+    );
+    key.zeroize();
+    let ct = ct.map_err(|_| Error::DecryptionFailed)?;
+    let mut out = header;
+    out.extend_from_slice(&ct);
+    Ok(out)
+}
+
+/// Inverse of `wrap_secret`. Rejects wrong passphrase / tampering.
+pub fn unwrap_secret(wrapped: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
+    if wrapped.len() > MAX_SECRET_KEY_LEN + 128 || passphrase.is_empty() {
+        return Err(Error::InvalidFormat);
+    }
+    let mut r = Reader {
+        buf: wrapped,
+        pos: 0,
+    };
+    if r.take(8)? != b"QTALAWP1" || r.take(1)?[0] != VERSION {
+        return Err(Error::InvalidFormat);
+    }
+    let salt: [u8; 32] = r.take(32)?.try_into().unwrap();
+    let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+    let header_len = r.pos;
+    let (aad, body) = wrapped.split_at(header_len);
+    if body.len() < 16 {
+        return Err(Error::InvalidFormat);
+    }
+    let hk = Hkdf::<Sha512>::new(Some(&salt), passphrase);
+    let mut key = [0u8; 32];
+    hk.expand(b"QTala v1 secret wrap key", &mut key)
+        .expect("32-byte HKDF output is valid");
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+    let pt = cipher.decrypt((&nonce).into(), AesPayload { msg: body, aad });
+    key.zeroize();
+    let pt = pt.map_err(|_| Error::DecryptionFailed)?;
+    parse_secret(&pt)?;
+    Ok(pt)
+}
+
+// ---------- format helpers ----------
+fn put_blob(out: &mut Vec<u8>, blob: &[u8]) {
+    out.extend_from_slice(&(blob.len() as u32).to_le_bytes());
+    out.extend_from_slice(blob);
+}
+struct Reader<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let end = self.pos.checked_add(n).ok_or(Error::InvalidFormat)?;
+        if end > self.buf.len() {
+            return Err(Error::InvalidFormat);
+        }
+        let s = &self.buf[self.pos..end];
+        self.pos = end;
+        Ok(s)
+    }
+    fn blob_exact(&mut self, expected: usize) -> Result<&'a [u8]> {
+        // Header-first: validate declared length BEFORE any allocation
+        // or copying of large (McEliece) buffers.
+        let len = u32::from_le_bytes(self.take(4)?.try_into().unwrap()) as usize;
+        if len != expected {
+            return Err(Error::InvalidFormat);
+        }
+        self.take(len)
+    }
+    fn header(&mut self, magic: &[u8; 8]) -> Result<u8> {
+        if self.take(8)? != magic {
+            return Err(Error::InvalidFormat);
+        }
+        let v = self.take(1)?[0];
+        if v != VERSION {
+            return Err(Error::UnsupportedVersion);
+        }
+        let suite = self.take(1)?[0];
+        if suite != SUITE_AES_GCM && suite != SUITE_CHACHA {
+            return Err(Error::UnsupportedSuite);
+        }
+        Ok(suite)
+    }
+}
+
+// ---------- keypair ----------
+pub struct Keypair {
+    pub public: Vec<u8>,
+    pub secret: Vec<u8>,
+}
+impl Drop for Keypair {
+    fn drop(&mut self) {
+        self.secret.zeroize();
+    }
+}
+/// Overwrite a buffer with zeros (for caller-held secret copies).
+pub fn clear_buffer(buf: &mut [u8]) {
+    buf.zeroize();
+}
+
+pub fn keypair() -> Result<Keypair> {
+    keypair_with_suite(SUITE_AES_GCM)
+}
+
+pub fn keypair_with_suite(suite: u8) -> Result<Keypair> {
+    if suite != SUITE_AES_GCM && suite != SUITE_CHACHA {
+        return Err(Error::UnsupportedSuite);
+    }
+    // Layer 1: ML-KEM-1024 (seed-based decapsulation key storage)
+    let (dk, ek) = MlKem1024::generate_keypair();
+    let ek_bytes = ek.to_bytes();
+    let dk_seed = dk.to_bytes(); // 64-byte seed (KeyExport)
+                                 // Layer 2: X25519
+    let x_sk = StaticSecret::random();
+    let x_pk = XPublic::from(&x_sk);
+    // Layer 3: Classic McEliece 6688128
+    let mut rng = rand08::rngs::OsRng;
+    let (mc_pk, mc_sk) = classic_mceliece_rust::keypair_boxed(&mut rng);
+
+    let mut public = Vec::with_capacity(1_050_000);
+    public.extend_from_slice(b"QTALAPK1");
+    public.push(VERSION);
+    public.push(suite);
+    put_blob(&mut public, ek_bytes.as_ref());
+    public.extend_from_slice(x_pk.as_bytes());
+    put_blob(&mut public, mc_pk.as_ref());
+
+    let mut secret = Vec::with_capacity(14_100);
+    secret.extend_from_slice(b"QTALASK1");
+    secret.push(SECRET_VERSION);
+    secret.push(suite);
+    put_blob(&mut secret, dk_seed.as_ref());
+    secret.extend_from_slice(x_sk.as_bytes());
+    put_blob(&mut secret, mc_sk.as_ref());
+    tag_secret_blob(&mut secret);
+    Ok(Keypair { public, secret })
+}
+
+struct ParsedPublic<'a> {
+    suite: u8,
+    mlkem_ek: &'a [u8],
+    x_pk: [u8; 32],
+    mc_pk: &'a [u8],
+}
+fn parse_public(buf: &[u8]) -> Result<ParsedPublic<'_>> {
+    if buf.len() > MAX_PUBLIC_KEY_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let mut r = Reader { buf, pos: 0 };
+    let suite = r.header(b"QTALAPK1")?;
+    let mlkem_ek = r.blob_exact(MLKEM_EK_LEN)?;
+    let x_pk: [u8; 32] = r.take(32)?.try_into().unwrap();
+    let mc_pk = r.blob_exact(classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES)?;
+    if r.pos != buf.len() {
+        return Err(Error::InvalidFormat);
+    }
+    Ok(ParsedPublic {
+        suite,
+        mlkem_ek,
+        x_pk,
+        mc_pk,
+    })
+}
+struct ParsedSecret<'a> {
+    suite: u8,
+    mlkem_seed: &'a [u8],
+    x_sk: [u8; 32],
+    mc_sk: &'a [u8],
+}
+fn parse_secret(buf: &[u8]) -> Result<ParsedSecret<'_>> {
+    if buf.len() > MAX_SECRET_KEY_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    if buf.len() < 10 || &buf[..8] != b"QTALASK1" {
+        return Err(Error::InvalidFormat);
+    }
+    // v2 (current): integrity tag verified before parsing components.
+    // v1 (legacy, pre-tag): accepted for compatibility with blobs
+    // issued before the tag existed; migrate with upgrade_secret_blob.
+    let body = match buf[8] {
+        SECRET_VERSION => {
+            verify_secret_tag(buf)?;
+            &buf[..buf.len() - SECRET_TAG_LEN]
+        }
+        VERSION => buf,
+        _ => return Err(Error::UnsupportedVersion),
+    };
+    let suite = body[9];
+    if suite != SUITE_AES_GCM && suite != SUITE_CHACHA {
+        return Err(Error::UnsupportedSuite);
+    }
+    let mut r = Reader { buf: body, pos: 10 };
+    let mlkem_seed = r.blob_exact(MLKEM_SEED_LEN)?;
+    let x_sk: [u8; 32] = r.take(32)?.try_into().unwrap();
+    let mc_sk = r.blob_exact(classic_mceliece_rust::CRYPTO_SECRETKEYBYTES)?;
+    if r.pos != body.len() {
+        return Err(Error::InvalidFormat);
+    }
+    Ok(ParsedSecret {
+        suite,
+        mlkem_seed,
+        x_sk,
+        mc_sk,
+    })
+}
+
+fn derive_key(suite: u8, transcript: &[u8], ss1: &[u8], ss2: &[u8], ss3: &[u8]) -> [u8; 32] {
+    // Fixed-length concatenation only: each shared secret is exactly
+    // 32 bytes, so concatenation is unambiguous. Fail-closed: callers
+    // must return Err if any layer fails; never derive from a subset.
+    assert_eq!(ss1.len(), 32);
+    assert_eq!(ss2.len(), 32);
+    assert_eq!(ss3.len(), 32);
+    let mut salt_hasher = Sha512::new();
+    salt_hasher.update(b"QTala v1 Triple Seal sealed-box context");
+    salt_hasher.update(transcript);
+    let salt = salt_hasher.finalize();
+    let mut ikm = Vec::with_capacity(ss1.len() + ss2.len() + ss3.len());
+    ikm.extend_from_slice(ss1);
+    ikm.extend_from_slice(ss2);
+    ikm.extend_from_slice(ss3);
+    let hk = Hkdf::<Sha512>::new(Some(&salt), &ikm);
+    ikm.zeroize();
+    let mut info = b"QTala v1 message key".to_vec();
+    info.push(suite);
+    let mut key = [0u8; 32];
+    hk.expand(&info, &mut key)
+        .expect("32-byte HKDF output is valid");
+    key
+}
+
+// ---------- encrypt ----------
+#[derive(Clone, Copy, Default)]
+pub struct EncryptOptions {
+    pub pad_to_bucket: bool,
+}
+
+fn bucket_len(n: usize) -> usize {
+    // plaintext framing: u32 len || msg || zero pad, total in bucket
+    let need = n + 4;
+    for b in [
+        256usize, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864,
+    ] {
+        if need <= b {
+            return b;
+        }
+    }
+    need
+}
+
+/// Default encrypt: anonymous sealed-box only. The recipient learns
+/// nothing about who sent it; sender authentication is the separate
+/// `encrypt_authenticated` API (suites 0x03/0x04), not this function.
+pub fn encrypt(public: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    encrypt_with_options(public, message, EncryptOptions::default())
+}
+pub fn encrypt_with_options(
+    public: &[u8],
+    message: &[u8],
+    opts: EncryptOptions,
+) -> Result<Vec<u8>> {
+    encrypt_ctx(public, message, opts, b"")
+}
+/// Encrypt bound to a caller context (e.g. b"backup-v1"); the same
+/// context is required to decrypt. Prevents cross-context transplant.
+pub fn encrypt_with_context(public: &[u8], context: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    encrypt_ctx(public, message, EncryptOptions::default(), context)
+}
+fn encrypt_ctx(
+    public: &[u8],
+    message: &[u8],
+    opts: EncryptOptions,
+    context: &[u8],
+) -> Result<Vec<u8>> {
+    if message.len() > MAX_MESSAGE_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let pk = parse_public(public)?;
+    // Layer 1
+    let ek_arr: &ml_kem::Key<EncapsulationKey1024> =
+        pk.mlkem_ek.try_into().map_err(|_| Error::InvalidKey)?;
+    let ek = EncapsulationKey1024::new(ek_arr).map_err(|_| Error::InvalidKey)?;
+    let (mlkem_ct, ss1) = ek.encapsulate();
+    // Layer 2: ephemeral X25519
+    let eph = EphemeralSecret::random();
+    let eph_pk = XPublic::from(&eph);
+    let ss2 = eph.diffie_hellman(&XPublic::from(pk.x_pk));
+    if !ss2.was_contributory() {
+        return Err(Error::InvalidKey);
+    }
+    // Layer 3
+    if pk.mc_pk.len() != classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES {
+        return Err(Error::InvalidKey);
+    }
+    let mut mc_pk_buf = vec![0u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES].into_boxed_slice();
+    mc_pk_buf.copy_from_slice(pk.mc_pk);
+    let mc_pk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES]> =
+        mc_pk_buf.try_into().map_err(|_| Error::InvalidKey)?;
+    let mc_pk = classic_mceliece_rust::PublicKey::from(mc_pk_arr);
+    let mut rng = rand08::rngs::OsRng;
+    let (mc_ct, ss3) = classic_mceliece_rust::encapsulate_boxed(&mc_pk, &mut rng);
+
+    // Header (also AEAD associated data, nonce inclusive)
+    let mut out = Vec::new();
+    out.extend_from_slice(b"QTALACT1");
+    out.push(VERSION);
+    out.push(pk.suite);
+    out.push(if opts.pad_to_bucket { FLAG_PADDED } else { 0 });
+    let pk_hash = Sha512::digest(public);
+    out.extend_from_slice(&pk_hash);
+    put_blob(&mut out, mlkem_ct.as_ref());
+    out.extend_from_slice(eph_pk.as_bytes());
+    put_blob(&mut out, mc_ct.as_array());
+    let mut nonce = [0u8; 12];
+    os_random(&mut nonce)?;
+    out.extend_from_slice(&nonce);
+
+    let mut transcript = Vec::new();
+    transcript.extend_from_slice(&pk_hash);
+    transcript.extend_from_slice(mlkem_ct.as_ref());
+    transcript.extend_from_slice(eph_pk.as_bytes());
+    transcript.extend_from_slice(mc_ct.as_array());
+    if !context.is_empty() {
+        transcript.extend_from_slice(b"QTala ctx");
+        transcript.extend_from_slice(&(context.len() as u64).to_le_bytes());
+        transcript.extend_from_slice(context);
+    }
+
+    let mut key = derive_key(
+        pk.suite,
+        &transcript,
+        ss1.as_ref(),
+        ss2.as_bytes(),
+        ss3.as_array(),
+    );
+    let aad = out.clone();
+    let framed;
+    let message: &[u8] = if opts.pad_to_bucket {
+        let total = bucket_len(message.len());
+        let mut f = Vec::with_capacity(total);
+        f.extend_from_slice(&(message.len() as u32).to_le_bytes());
+        f.extend_from_slice(message);
+        f.resize(total, 0);
+        framed = f;
+        &framed
+    } else {
+        message
+    };
+    let ct_res = match pk.suite {
+        SUITE_AES_GCM => {
+            let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+            cipher
+                .encrypt(
+                    (&nonce).into(),
+                    AesPayload {
+                        msg: message,
+                        aad: &aad,
+                    },
+                )
+                .map_err(|_| Error::DecryptionFailed)
+        }
+        _ => {
+            let cipher = ChaCha20Poly1305::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+            cipher
+                .encrypt(
+                    (&nonce).into(),
+                    AesPayload {
+                        msg: message,
+                        aad: &aad,
+                    },
+                )
+                .map_err(|_| Error::DecryptionFailed)
+        }
+    };
+    key.zeroize();
+    let ct = ct_res?;
+    out.extend_from_slice(&ct);
+    Ok(out)
+}
+
+// ---------- decrypt ----------
+pub fn decrypt(secret: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
+    decrypt_ctx(secret, ciphertext, b"")
+}
+pub fn decrypt_with_context(secret: &[u8], context: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
+    decrypt_ctx(secret, ciphertext, context)
+}
+fn decrypt_ctx(secret: &[u8], ciphertext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
+    if ciphertext.len() > MAX_CIPHERTEXT_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let sk = parse_secret(secret)?;
+    let mut r = Reader {
+        buf: ciphertext,
+        pos: 0,
+    };
+    let suite = r.header(b"QTALACT1")?;
+    if suite != sk.suite {
+        return Err(Error::UnsupportedSuite);
+    }
+    let flags = r.take(1)?[0];
+    if flags & !FLAG_PADDED != 0 {
+        return Err(Error::InvalidFormat);
+    }
+    let pk_hash = r.take(64)?.to_vec();
+    let mlkem_ct = r.blob_exact(MLKEM_CT_LEN)?;
+    let eph_pk: [u8; 32] = r.take(32)?.try_into().unwrap();
+    let mc_ct = r.blob_exact(classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES)?;
+    let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+    let header_len = r.pos;
+    let body = &ciphertext[header_len..];
+    // Cheap rejects before expensive decapsulation (audit M2):
+    if body.len() < 16 {
+        return Err(Error::InvalidFormat);
+    }
+    if flags & FLAG_PADDED != 0 {
+        let pt_len = body.len() - 16;
+        if ![
+            256usize, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864,
+        ]
+        .contains(&pt_len)
+        {
+            return Err(Error::InvalidFormat);
+        }
+    }
+    let aad = &ciphertext[..header_len];
+
+    let seed_arr: &ml_kem::Seed = sk.mlkem_seed.try_into().map_err(|_| Error::InvalidKey)?;
+    let dk = DecapsulationKey1024::from_seed(*seed_arr);
+    let ct_arr: &ml_kem::Ciphertext<MlKem1024> =
+        mlkem_ct.try_into().map_err(|_| Error::InvalidKey)?;
+    let ss1 = dk.decapsulate(ct_arr);
+    let x_sk = StaticSecret::from(sk.x_sk);
+    let ss2 = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+    if !ss2.was_contributory() {
+        return Err(Error::DecryptionFailed);
+    }
+    if mc_ct.len() != classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES
+        || sk.mc_sk.len() != classic_mceliece_rust::CRYPTO_SECRETKEYBYTES
+    {
+        return Err(Error::InvalidKey);
+    }
+    let mc_ct_obj = classic_mceliece_rust::Ciphertext::from(
+        <[u8; classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES]>::try_from(mc_ct)
+            .map_err(|_| Error::InvalidKey)?,
+    );
+    let mut mc_sk_buf = vec![0u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES].into_boxed_slice();
+    mc_sk_buf.copy_from_slice(sk.mc_sk);
+    let mc_sk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES]> =
+        mc_sk_buf.try_into().map_err(|_| Error::InvalidKey)?;
+    let mc_sk = classic_mceliece_rust::SecretKey::from(mc_sk_arr);
+    let ss3 = classic_mceliece_rust::decapsulate_boxed(&mc_ct_obj, &mc_sk);
+
+    let mut transcript = Vec::new();
+    transcript.extend_from_slice(&pk_hash);
+    transcript.extend_from_slice(mlkem_ct);
+    transcript.extend_from_slice(&eph_pk);
+    transcript.extend_from_slice(mc_ct);
+    if !context.is_empty() {
+        transcript.extend_from_slice(b"QTala ctx");
+        transcript.extend_from_slice(&(context.len() as u64).to_le_bytes());
+        transcript.extend_from_slice(context);
+    }
+
+    let mut key = derive_key(
+        suite,
+        &transcript,
+        ss1.as_ref(),
+        ss2.as_bytes(),
+        ss3.as_array(),
+    );
+    let pt_res = match suite {
+        SUITE_AES_GCM => {
+            let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+            cipher
+                .decrypt((&nonce).into(), AesPayload { msg: body, aad })
+                .map_err(|_| Error::DecryptionFailed)
+        }
+        _ => {
+            let cipher = ChaCha20Poly1305::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
+            cipher
+                .decrypt((&nonce).into(), AesPayload { msg: body, aad })
+                .map_err(|_| Error::DecryptionFailed)
+        }
+    };
+    key.zeroize();
+    let mut pt = pt_res?;
+    if flags & FLAG_PADDED != 0 {
+        let out = unpad(&pt).map(|msg| msg.to_vec());
+        pt.zeroize();
+        return out;
+    }
+    Ok(pt)
+}
+
+/// Verify and strip bucket padding: `u32_len || message || zero bytes`.
+/// The padding bytes must all be zero (audit L2); anything else is
+/// rejected with the same generic `DecryptionFailed` as an AEAD
+/// failure, so this adds no error oracle. The scan covers the whole
+/// framed plaintext (whose bucket size is already public) with a
+/// mask instead of an early exit, so its timing does not depend on
+/// where the message ends inside the bucket. In practice the AEAD
+/// tag already authenticates the frame; this is strictness against
+/// a non-conforming encryptor, not a confidentiality boundary.
+fn unpad(pt: &[u8]) -> Result<&[u8]> {
+    if pt.len() < 4 {
+        return Err(Error::DecryptionFailed);
+    }
+    let n = u32::from_le_bytes(pt[..4].try_into().unwrap()) as usize;
+    let end = 4usize.checked_add(n).ok_or(Error::DecryptionFailed)?;
+    if end > pt.len() {
+        return Err(Error::DecryptionFailed);
+    }
+    let mut acc = 0u8;
+    for (i, &b) in pt.iter().enumerate().skip(4) {
+        // 0xFF once i reaches the padding region, 0x00 before it.
+        let mask = ((i >= end) as u8).wrapping_neg();
+        acc |= b & mask;
+    }
+    if acc != 0 {
+        return Err(Error::DecryptionFailed);
+    }
+    Ok(&pt[4..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn framed(msg: &[u8], total: usize) -> Vec<u8> {
+        let mut f = Vec::with_capacity(total);
+        f.extend_from_slice(&(msg.len() as u32).to_le_bytes());
+        f.extend_from_slice(msg);
+        f.resize(total, 0);
+        f
+    }
+
+    #[test]
+    fn unpad_accepts_zero_padding() {
+        assert_eq!(unpad(&framed(b"hello", 256)).unwrap(), b"hello");
+        assert_eq!(unpad(&framed(b"", 256)).unwrap(), b"");
+        // Exact fit: no padding bytes at all.
+        assert_eq!(unpad(&framed(b"hello", 9)).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn unpad_rejects_nonzero_padding() {
+        // Regression (audit L2): a non-zero padding byte must be
+        // rejected. Tested at the unpad layer because the AEAD tag
+        // already catches external tampering of a real ciphertext;
+        // only a non-conforming encryptor can produce this frame.
+        for pos in [9usize, 100, 255] {
+            let mut f = framed(b"hello", 256);
+            f[pos] = 1;
+            assert_eq!(unpad(&f), Err(Error::DecryptionFailed), "pos {pos}");
+        }
+        // Malformed length prefixes stay rejected too.
+        assert_eq!(unpad(&[1, 0, 0]), Err(Error::DecryptionFailed));
+        let mut f = framed(b"hello", 256);
+        f[..4].copy_from_slice(&1000u32.to_le_bytes());
+        assert_eq!(unpad(&f), Err(Error::DecryptionFailed));
+    }
+}
+
+pub mod advanced;
+pub use advanced::{
+    decrypt_authenticated, encrypt_authenticated, encrypt_authenticated_with_options,
+    identity_keypair, sign, upgrade_identity_secret_blob, verify, IdentityKeypair, Session,
+};
+
+/// SHA-512 fingerprint of a public key blob, for out-of-band
+/// verification. Compare the full fingerprint, not a prefix.
+pub fn fingerprint(public: &[u8]) -> [u8; 64] {
+    Sha512::digest(public).into()
+}

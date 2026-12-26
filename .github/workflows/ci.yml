@@ -1,0 +1,48 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Includes crates/qtala-core/tests/property.rs (deterministic
+      # fuzz-like mutation tests) alongside the round-trip tests.
+      - run: cargo test --release --locked
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+  fuzz-build:
+    # cargo-fuzz/libFuzzer requires nightly. This job only builds the
+    # targets (catches API drift); actual fuzzing runs are manual /
+    # scheduled elsewhere because the Classic McEliece paths run at
+    # only a few exec/s under ASan and the first fixture keygen is a
+    # slow unit, so a run needs e.g.
+    #   cargo +nightly fuzz run decrypt -- -max_total_time=600 -timeout=120
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - run: cargo +nightly fuzz build
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with: { token: "${{ secrets.GITHUB_TOKEN }}" }
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
