@@ -179,20 +179,65 @@
           </p>
         </div>
 
-        <figure class="figure-box">
-          <img src="./assets/images/architecture-animated.svg" alt="QTala Triple Seal architecture diagram showing ML-KEM-1024, X25519, and Classic McEliece feeding HKDF-SHA512 and AEAD">
-          <figcaption class="figure-caption">
-            Animated code SVG (`assets/architecture-animated.svg`). Three modes: anonymous sealed box (`0x01`/`0x02`),
-            authenticated sender with ML-DSA-87 + Ed25519 (`0x03`/`0x04`), and forward-secret ratcheted sessions (`0x11`/`0x12`).
-          </figcaption>
-        </figure>
+        <div class="anim-stage" aria-label="Animated Triple Seal architecture flow">
+          <div class="flow-grid">
+            <div class="flow-col">
+              <div class="flow-node"><strong>ML-KEM-1024</strong>32 B shared secret (FIPS 203)</div>
+              <div class="flow-node"><strong>X25519</strong>32 B shared secret (RFC 7748)</div>
+              <div class="flow-node"><strong>Classic McEliece</strong>32 B shared secret (6688128)</div>
+            </div>
+            <div class="flow-pipe" aria-hidden="true"></div>
+            <div class="flow-node combiner pulse">
+              <strong>HKDF-SHA512</strong>
+              Fail-closed combiner<br>
+              + transcript &amp; context<br>
+              → 32 B message key
+            </div>
+            <div class="flow-pipe delay-1" aria-hidden="true"></div>
+            <div class="flow-node output">
+              <strong>AEAD Ciphertext</strong>
+              AES-256-GCM (<code>0x01</code>)<br>
+              or ChaCha20 (<code>0x02</code>)<br>
+              1,919 B fixed overhead
+            </div>
+          </div>
+          <div class="figure-caption">
+            Live CSS/JS-animated architecture (no GIF). Three modes: anonymous sealed box (<code>0x01</code>/<code>0x02</code>),
+            authenticated sender with ML-DSA-87 + Ed25519 (<code>0x03</code>/<code>0x04</code>), and forward-secret ratcheted sessions (<code>0x11</code>/<code>0x12</code>).
+          </div>
+        </div>
 
-        <figure class="figure-box">
-          <img src="./assets/images/demo-animated.svg" alt="QTala three locks closing sequentially">
-          <figcaption class="figure-caption">
-            Three locks closing (`assets/demo-animated.svg`). Exact sizes: public key 1,046,610 B · secret key v2 14,078 B · sealed overhead 1,919 B · session overhead 62 B.
-          </figcaption>
-        </figure>
+        <div class="locks-stage" id="locks-demo" aria-label="Interactive three locks closing animation">
+          <div class="locks-header">
+            <strong style="font-family: var(--font-mono); font-size: 0.85rem; text-transform: uppercase;">Sequence: Three Locks Closing</strong>
+            <button type="button" id="btn-replay-locks" class="btn btn-sm btn-yellow">Replay animation</button>
+          </div>
+          <div class="locks-row">
+            <div class="lock-tile" data-lock="0">
+              <div class="lock-sym">Ml</div>
+              <div class="lock-name">ML-KEM-1024</div>
+              <span class="lock-state">OPEN</span>
+            </div>
+            <div class="lock-tile" data-lock="1">
+              <div class="lock-sym">X2</div>
+              <div class="lock-name">X25519 DH</div>
+              <span class="lock-state">OPEN</span>
+            </div>
+            <div class="lock-tile" data-lock="2">
+              <div class="lock-sym">Mc</div>
+              <div class="lock-name">Classic McEliece</div>
+              <span class="lock-state">OPEN</span>
+            </div>
+            <div class="lock-tile sealed-final" data-lock="3">
+              <div class="lock-sym">QT</div>
+              <div class="lock-name">Ciphertext Blob</div>
+              <span class="lock-state">WAITING</span>
+            </div>
+          </div>
+          <div class="locks-progress" aria-hidden="true">
+            <div id="locks-progress-bar" class="locks-progress-bar"></div>
+          </div>
+        </div>
       </div>
     </section>
 

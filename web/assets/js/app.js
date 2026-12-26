@@ -189,9 +189,57 @@ async function loadMigratePrompt() {
   }
 }
 
+// ---------- Three Locks Closing sequence animation ----------
+function setupLocksAnimation() {
+  const stage = document.getElementById("locks-demo");
+  if (!stage) return;
+  const tiles = Array.from(stage.querySelectorAll(".lock-tile"));
+  const bar = document.getElementById("locks-progress-bar");
+  const replay = document.getElementById("btn-replay-locks");
+  let timers = [];
+
+  function clearTimers() {
+    timers.forEach((t) => clearTimeout(t));
+    timers = [];
+  }
+
+  function runSequence() {
+    clearTimers();
+    tiles.forEach((el, idx) => {
+      el.classList.remove("locked");
+      const badge = el.querySelector(".lock-state");
+      if (badge) badge.textContent = idx === 3 ? "WAITING" : "OPEN";
+    });
+    if (bar) bar.style.width = "0%";
+
+    tiles.forEach((el, idx) => {
+      timers.push(setTimeout(() => {
+        el.classList.add("locked");
+        const badge = el.querySelector(".lock-state");
+        if (badge) badge.textContent = idx === 3 ? "TRIPLE SEALED" : "LOCKED";
+        if (bar) bar.style.width = `${((idx + 1) / tiles.length) * 100}%`;
+      }, 450 * (idx + 1)));
+    });
+  }
+
+  if (replay) replay.addEventListener("click", runSequence);
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        io.disconnect();
+        runSequence();
+      }
+    }, { threshold: 0.25 });
+    io.observe(stage);
+  } else {
+    runSequence();
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   setupCopyButtons();
   setupTabs();
+  setupLocksAnimation();
   setupDemo();
   loadMigratePrompt();
 });
