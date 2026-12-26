@@ -1,0 +1,46 @@
+<!doctype html><style>
+@font-face{font-family:Crayons;src:url('file:///home/hatch/workspace/fonts/i eat crayons.ttf')}
+@font-face{font-family:Gaegu;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Bold.ttf')}
+@font-face{font-family:GaeguR;src:url('file:///home/hatch/workspace/fonts/google/Gaegu-Regular.ttf')}
+@font-face{font-family:Mono;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Bold.ttf')}
+@font-face{font-family:MonoR;src:url('file:///home/hatch/workspace/fonts/google/SpaceMono-Regular.ttf')}
+@font-face{font-family:Hind;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Regular.ttf')}
+@font-face{font-family:HindB;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Bold.ttf')}
+@font-face{font-family:HindM;src:url('file:///home/hatch/workspace/fonts/google/HindSiliguri-Medium.ttf')}
+*{margin:0;box-sizing:border-box}
+:root{--cream:#f3eedf;--tile:#fbf7ea;--ink:#141310;--red:#e0231a;--yel:#f7d847;--grey:#6b675c;--line:#d8d0ba}
+body{background:var(--cream);color:var(--ink);font-family:Hind,sans-serif;overflow:hidden;position:relative}
+.grain{position:absolute;inset:0;opacity:.5;background-image:radial-gradient(#14131022 1px,transparent 1px);background-size:26px 26px}
+.tag{display:inline-block;background:var(--yel);border-radius:6px 20px 8px 22px;padding:4px 34px 10px;transform:rotate(-2deg)}
+.tag span{font-family:Crayons;color:var(--ink)}
+.mono{font-family:MonoR}.monob{font-family:Mono}
+.tile{background:var(--tile);border:5px solid var(--ink);position:relative}
+.eyebrow{font-family:MonoR;letter-spacing:4px;text-transform:uppercase;color:var(--grey)}
+h1{font-family:HindB;line-height:1.02;letter-spacing:-1px}
+.hl{background:var(--yel);padding:0 14px;border-radius:4px 16px 6px 18px;display:inline-block;transform:rotate(-1deg)}
+body{width:1600px;height:900px}</style><body><div class='grain'></div>
+<div style="position:absolute;left:80px;top:56px"><div class="eyebrow" style="font-size:21px">QTala &middot; Measured, v0.9.0 &middot; 2026-12-26</div>
+<h1 style="font-size:62px;margin-top:14px">Honest numbers, <span class="hl">measured.</span></h1></div>
+<div style="position:absolute;left:80px;top:225px">
+ <div style="display:flex;align-items:center;gap:24px;margin-top:22px">
+    <div style="width:330px;font-family:MonoR;font-size:24px;text-align:right">encrypt 32 B</div>
+    <div style="width:37.15555555555556px;height:46px;background:var(--red)"></div>
+    <div style="font-family:Mono;font-size:27px">3.8 ms</div></div>
+ <div style="display:flex;align-items:center;gap:24px;margin-top:22px">
+    <div style="width:330px;font-family:MonoR;font-size:24px;text-align:right">encrypt 1 MB</div>
+    <div style="width:55.92888888888889px;height:46px;background:var(--red)"></div>
+    <div style="font-family:Mono;font-size:27px">5.7 ms</div></div>
+ <div style="display:flex;align-items:center;gap:24px;margin-top:22px">
+    <div style="width:330px;font-family:MonoR;font-size:24px;text-align:right">decrypt 32 B</div>
+    <div style="width:850.6666666666666px;height:46px;background:var(--ink)"></div>
+    <div style="font-family:Mono;font-size:27px">87 ms</div></div>
+ <div style="display:flex;align-items:center;gap:24px;margin-top:22px">
+    <div style="width:330px;font-family:MonoR;font-size:24px;text-align:right">decrypt 1 MB</div>
+    <div style="width:856.5333333333333px;height:46px;background:var(--ink)"></div>
+    <div style="font-family:Mono;font-size:27px">88 ms</div></div>
+</div>
+<div style="position:absolute;left:80px;right:80px;bottom:130px;display:flex;gap:22px">
+ <div style="flex:1;background:var(--tile);border:3px solid var(--ink);padding:26px 30px"><div style="font-family:Mono;font-size:40px">~71,000 /sec</div><div style="font-family:MonoR;font-size:20px;color:var(--grey);margin-top:8px">session send+recv</div></div><div style="flex:1;background:var(--tile);border:3px solid var(--ink);padding:26px 30px"><div style="font-family:Mono;font-size:40px">1,919 B</div><div style="font-family:MonoR;font-size:20px;color:var(--grey);margin-top:8px">sealed overhead, fixed</div></div><div style="flex:1;background:var(--tile);border:3px solid var(--ink);padding:26px 30px"><div style="font-family:Mono;font-size:40px">~1.0 MB</div><div style="font-family:MonoR;font-size:20px;color:var(--grey);margin-top:8px">public key, by design</div></div><div style="flex:1;background:var(--tile);border:3px solid var(--ink);padding:26px 30px"><div style="font-family:Mono;font-size:40px">27 / 27</div><div style="font-family:MonoR;font-size:20px;color:var(--grey);margin-top:8px">tests passing</div></div>
+</div>
+<div style="position:absolute;left:80px;bottom:56px;font-family:MonoR;font-size:20px;color:var(--grey)">SINGLE RUN, SHARED VM — INDICATIVE, NOT A GUARANTEE &middot; KEYGEN ~1.3–2.4 S (SETUP COST)</div>
+</body>

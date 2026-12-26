@@ -1,5 +1,18 @@
 # QTala Benchmarks
 
+<div align="center">
+```mermaid
+%% QTala measured (single run, shared VM) vs typical published ranges for others.
+%% Honest: QTala one-shot is slower and bigger on purpose; session mode is the fast path.
+xychart-beta
+    title "Encrypt time, small message (ms, lower is faster)"
+    x-axis ["AES-256-GCM*", "X25519+ChaCha*", "X25519MLKEM768*", "ML-KEM-1024*", "RSA-3072*", "QTala (measured)"]
+    y-axis "ms" 0 --> 4
+    bar [0.01, 0.05, 0.08, 0.12, 0.16, 3.8]
+```
+</div>
+
+
 Measured numbers for QTala, with methodology and reproduction steps.
 QTala publishes only numbers it has actually measured, under stated
 conditions — no extrapolated comparisons, no competitor numbers copied
@@ -179,3 +192,36 @@ message sizes, same methodology. QTala will not publish comparison
 numbers it did not measure. What can be said without measuring:
 QTala's public keys (~1 MB) are far larger than classical (32 B) or
 ML-KEM-only (~1.6 KB) keys, by design; see [FAQ.md](FAQ.md) for why.
+
+## Comparison with other encryption (honest, mixed sources)
+
+<div align="center">
+</div>
+
+QTala's numbers above are **measured** (single run, shared VM,
+2026-12-26). The other schemes below are **typical/published ranges**
+on modern x86-64/ARM from public benchmarks (OpenSSL/liboqs-style
+measurements) — they were **not** measured on this machine, so read
+them as order-of-magnitude, not a controlled head-to-head.
+
+| Scheme | Encrypt / encapsulate | Decrypt / decapsulate | Keygen | Public key | Strength |
+|---|---|---|---|---|---|
+| AES-256-GCM alone* | <0.01 ms | <0.01 ms | negligible | 32 B key | 256-bit symmetric, ~128-bit vs Grover; **no key exchange** |
+| X25519 + ChaCha20* | ~0.02–0.05 ms | ~0.02–0.05 ms | <0.1 ms | 32 B | classical ~128-bit; broken by Shor |
+| X25519MLKEM768 hybrid* | ~0.04–0.08 ms | ~0.05–0.09 ms | <0.1 ms | 1,216 B | NIST Category 3, quantum-resistant, 2 layers |
+| ML-KEM-1024 alone* | ~0.05–0.12 ms | ~0.06–0.11 ms | <0.1 ms | 1,568 B | NIST Category 5, quantum-resistant, 1 layer |
+| RSA-3072* | ~0.02–0.16 ms | ~0.6–5 ms | ~80–300 ms | 384 B | classical ~128-bit; broken by Shor |
+| **QTala Triple Seal†** | **3.8 ms** | **87 ms** | **~1.3–2.4 s** | **1,046,610 B** | **Cat 5 + Classic McEliece + X25519, 3 families** |
+
+\* typical/published range, not measured here. † measured, single
+run, shared VM — indicative. QTala session mode after one handshake:
+~71,000 small send+recv/sec measured, 62 B overhead per message.
+
+The honest summary: QTala is **far slower and far larger** than every
+alternative in one-shot mode. That is the deliberate price of three
+independent locks (lattice + code-based + classical) at maximum
+parameters. QTala does not claim strength above NIST Category 5; the
+extra layers mean a break of any **one** family is not enough. It is
+not yet independently audited and is never "unbreakable". If you need
+speed or small keys, use X25519MLKEM768. If you need maximum
+conservatism for long-lived secrets, that is what QTala is for.

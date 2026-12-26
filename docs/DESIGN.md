@@ -1,5 +1,41 @@
 # QTala Design
 
+<div align="center">
+<img src="../assets/architecture-animated.svg" alt="QTala architecture (animated)" width="100%">
+
+```mermaid
+flowchart LR
+    MSG["Plaintext"] --> AEAD["AES-256-GCM<br/>or ChaCha20-Poly1305"]
+    subgraph TRIPLE["Triple Seal — all three layers ON by default"]
+        ML["ML-KEM-1024<br/>NIST FIPS 203 · Category 5"]
+        X["X25519<br/>classical ECDH"]
+        MC["Classic McEliece<br/>code-based · ~1 MB key"]
+    end
+    ML --> HKDF["HKDF-SHA512 combiner<br/>context + public-key hash<br/>fail-closed"]
+    X --> HKDF
+    MC --> HKDF
+    HKDF --> KEY["Session / message key"]
+    KEY --> AEAD
+    AEAD --> CT["Ciphertext<br/>+1,919 B overhead"]
+    style TRIPLE fill:#f5efe0,stroke:#141310
+    style ML fill:#f7d847,stroke:#141310
+    style MC fill:#141310,color:#f5efe0
+```
+
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    A->>B: session messages (per-message ratchet)
+    Note over A,B: ~71,000 messages/sec · replay rejected
+    A->>B: rekey_offer() — fresh ML-KEM-1024 + X25519
+    B->>A: rekey response
+    Note over A,B: new epoch — old leaked state becomes useless<br/>(post-compromise healing vs passive attacker)
+    A->>B: session messages (new epoch)
+```
+</div>
+
+
 This document explains *why* QTala is built the way it is: the layer
 choices, the combiner construction, the failure philosophy, the known
 limits of each mechanism, and the alternatives that were considered and

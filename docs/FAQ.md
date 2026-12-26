@@ -1,5 +1,9 @@
 # QTala FAQ
 
+<div align="center">
+</div>
+
+
 ## What is QTala, in one sentence?
 
 A maximum-security post-quantum encryption library (Rust core, npm/WASM

@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    A->>B: session messages (per-message ratchet)
+    Note over A,B: ~71,000 messages/sec · replay rejected
+    A->>B: rekey_offer() — fresh ML-KEM-1024 + X25519
+    B->>A: rekey response
+    Note over A,B: new epoch — old leaked state becomes useless<br/>(post-compromise healing vs passive attacker)
+    A->>B: session messages (new epoch)

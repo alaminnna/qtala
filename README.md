@@ -2,6 +2,8 @@
 
 <img src="assets/cover.png" alt="QTala — Three locks. Three lines of code. Maximum security, no compromise." width="100%">
 
+<img src="assets/logo-final.png" alt="QTala periodic-table element logo — QT, three locks" width="180">
+
 # QTala
 
 ### Maximum-security post-quantum encryption.
@@ -30,6 +32,10 @@ browser, and bundler builds), Python, and a CLI.
 > See [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
+
+<div align="center">
+<img src="assets/demo-animated.svg" alt="QTala animated demo — three locks closing" width="800">
+</div>
 
 ## What is QTala?
 
@@ -79,6 +85,29 @@ maths problems at once** — that is the honest claim. QTala is not
 
 ### How it works
 
+<div align="center">
+<img src="assets/architecture-animated.svg" alt="QTala Triple Seal architecture (animated)" width="100%">
+
+```mermaid
+flowchart LR
+    MSG["Plaintext"] --> AEAD["AES-256-GCM<br/>or ChaCha20-Poly1305"]
+    subgraph TRIPLE["Triple Seal — all three layers ON by default"]
+        ML["ML-KEM-1024<br/>NIST FIPS 203 · Category 5"]
+        X["X25519<br/>classical ECDH"]
+        MC["Classic McEliece<br/>code-based · ~1 MB key"]
+    end
+    ML --> HKDF["HKDF-SHA512 combiner<br/>context + public-key hash<br/>fail-closed"]
+    X --> HKDF
+    MC --> HKDF
+    HKDF --> KEY["Session / message key"]
+    KEY --> AEAD
+    AEAD --> CT["Ciphertext<br/>+1,919 B overhead"]
+    style TRIPLE fill:#f5efe0,stroke:#141310
+    style ML fill:#f7d847,stroke:#141310
+    style MC fill:#141310,color:#f5efe0
+```
+</div>
+
 ```mermaid
 flowchart LR
     subgraph Sender
@@ -104,6 +133,21 @@ Byte-level format: [docs/FORMAT.md](docs/FORMAT.md).
 
 Three functions, the same in every language: `keypair()`, `encrypt()`,
 `decrypt()`.
+
+<div align="center">
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    B->>B: keypair() — Triple Seal keys
+    B-->>A: public key (~1 MB)
+    A->>A: encrypt(public_key, "hello")
+    Note over A: ML-KEM-1024 + X25519 + McEliece<br/>→ HKDF-SHA512 → AES-256-GCM
+    A->>B: ciphertext
+    B->>B: decrypt(secret_key, ciphertext)
+    Note over B: all three layers must open<br/>one lock falling is not enough
+```
+</div>
 
 ### Rust
 
@@ -310,6 +354,18 @@ Full guide with key-storage guidance and common mistakes:
 
 ## Sizes and performance
 
+<div align="center">
+```mermaid
+%% QTala measured (single run, shared VM) vs typical published ranges for others.
+%% Honest: QTala one-shot is slower and bigger on purpose; session mode is the fast path.
+xychart-beta
+    title "Encrypt time, small message (ms, lower is faster)"
+    x-axis ["AES-256-GCM*", "X25519+ChaCha*", "X25519MLKEM768*", "ML-KEM-1024*", "RSA-3072*", "QTala (measured)"]
+    y-axis "ms" 0 --> 4
+    bar [0.01, 0.05, 0.08, 0.12, 0.16, 3.8]
+```
+</div>
+
 Timings measured 2026-12-26 on an AMD EPYC 9D25 (x86_64, shared VM),
 Rust release build, **on v0.1.0 sealed-box code** — the sealed-box path
 is unchanged in 0.9.0, but no 0.9.0 timing run is recorded yet, so
@@ -337,6 +393,29 @@ a code-based lock that has resisted cryptanalysis since 1978, and QTala
 pays it on purpose. Decrypt time is dominated by McEliece decapsulation.
 Session mode amortizes key exchange across many messages: after one
 2,175-byte handshake, each message carries 62 bytes of overhead.
+
+<div align="center">
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    A->>B: session messages (per-message ratchet)
+    Note over A,B: ~71,000 messages/sec · replay rejected
+    A->>B: rekey_offer() — fresh ML-KEM-1024 + X25519
+    B->>A: rekey response
+    Note over A,B: new epoch — old leaked state becomes useless<br/>(post-compromise healing vs passive attacker)
+    A->>B: session messages (new epoch)
+```
+</div>
+
+Honest comparison: QTala measured (single run, shared VM) vs
+typical/published ranges for other schemes — full table and caveats in
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md). QTala is slower and larger
+by design; session mode runs ~71,000 messages/sec after handshake.
+
+<div align="center">
+
+</div>
 
 ## Security model in one page
 
