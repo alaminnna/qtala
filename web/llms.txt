@@ -13,7 +13,7 @@
 - Repository: https://github.com/alaminnna/qtala
 - npm: https://www.npmjs.com/package/qtala (`npm install qtala`)
 - PyPI: https://pypi.org/project/qtala/ (`pip install qtala`)
-- Migration prompt (plain text for AI/IDEs): https://qtala-web.vercel.app/public/migrate.txt
+- Migration prompt (plain text for AI/IDEs): https://qtala.vercel.app/public/migrate.txt
 
 ## Honest claim
 Breaking QTala must require breaking three unrelated mathematical problems at once:
