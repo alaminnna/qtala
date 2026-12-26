@@ -79,12 +79,21 @@ fn os_random(buf: &mut [u8]) -> Result<()> {
 pub const SECRET_TAG_LEN: usize = 32;
 const SECRET_VERSION: u8 = 2;
 
-pub(crate) fn hmac_sha512_trunc(key: &[u8], msg: &[u8]) -> [u8; SECRET_TAG_LEN] {
+pub(crate) fn hmac_sha512_trunc(
+    key_prefix: &[u8],
+    key_rest: &[u8],
+    msg: &[u8],
+) -> [u8; SECRET_TAG_LEN] {
     let mut k = [0u8; 128];
-    if key.len() > 128 {
-        k[..64].copy_from_slice(&Sha512::digest(key));
+    let total_key = key_prefix.len() + key_rest.len();
+    if total_key > 128 {
+        let mut kh = Sha512::new();
+        kh.update(key_prefix);
+        kh.update(key_rest);
+        k[..64].copy_from_slice(&kh.finalize());
     } else {
-        k[..key.len()].copy_from_slice(key);
+        k[..key_prefix.len()].copy_from_slice(key_prefix);
+        k[key_prefix.len()..total_key].copy_from_slice(key_rest);
     }
     let mut ipad = [0x36u8; 128];
     let mut opad = [0x5cu8; 128];
@@ -97,10 +106,12 @@ pub(crate) fn hmac_sha512_trunc(key: &[u8], msg: &[u8]) -> [u8; SECRET_TAG_LEN] 
     h.update(ipad);
     h.update(msg);
     let inner = h.finalize();
+    ipad.zeroize();
     let mut h = Sha512::new();
     h.update(opad);
     h.update(inner);
     let out = h.finalize();
+    opad.zeroize();
     let mut tag = [0u8; SECRET_TAG_LEN];
     tag.copy_from_slice(&out[..SECRET_TAG_LEN]);
     tag
@@ -110,11 +121,7 @@ pub(crate) fn hmac_sha512_trunc(key: &[u8], msg: &[u8]) -> [u8; SECRET_TAG_LEN] 
 /// is already SECRET_VERSION. Key material = everything after the
 /// 10-byte header (magic || version || suite/flags).
 pub(crate) fn tag_secret_blob(body: &mut Vec<u8>) {
-    let mut key = Vec::new();
-    key.extend_from_slice(b"QTala v2 secret blob integrity");
-    key.extend_from_slice(&body[10..]);
-    let tag = hmac_sha512_trunc(&key, body);
-    key.zeroize();
+    let tag = hmac_sha512_trunc(b"QTala v2 secret blob integrity", &body[10..], body);
     body.extend_from_slice(&tag);
 }
 
@@ -124,11 +131,7 @@ pub(crate) fn verify_secret_tag(buf: &[u8]) -> Result<()> {
         return Err(Error::InvalidKey);
     }
     let (body, tag) = buf.split_at(buf.len() - SECRET_TAG_LEN);
-    let mut key = Vec::new();
-    key.extend_from_slice(b"QTala v2 secret blob integrity");
-    key.extend_from_slice(&body[10..]);
-    let expected = hmac_sha512_trunc(&key, body);
-    key.zeroize();
+    let expected = hmac_sha512_trunc(b"QTala v2 secret blob integrity", &body[10..], body);
     let mut acc = 0u8;
     for i in 0..SECRET_TAG_LEN {
         acc |= expected[i] ^ tag[i];
@@ -300,16 +303,24 @@ pub fn keypair_with_suite(suite: u8) -> Result<Keypair> {
     if suite != SUITE_AES_GCM && suite != SUITE_CHACHA {
         return Err(Error::UnsupportedSuite);
     }
-    // Layer 1: ML-KEM-1024 (seed-based decapsulation key storage)
-    let (dk, ek) = MlKem1024::generate_keypair();
-    let ek_bytes = ek.to_bytes();
-    let dk_seed = dk.to_bytes(); // 64-byte seed (KeyExport)
-                                 // Layer 2: X25519
-    let x_sk = StaticSecret::random();
-    let x_pk = XPublic::from(&x_sk);
-    // Layer 3: Classic McEliece 6688128
-    let mut rng = rand08::rngs::OsRng;
-    let (mc_pk, mc_sk) = classic_mceliece_rust::keypair_boxed(&mut rng);
+    // Parallelize independent KEM keygen layers when `parallel` feature is enabled (non-WASM).
+    let gen_fast = || {
+        // Layer 1: ML-KEM-1024 (seed-based decapsulation key storage)
+        let (dk, ek) = MlKem1024::generate_keypair();
+        // Layer 2: X25519
+        let x_sk = StaticSecret::random();
+        let x_pk = XPublic::from(&x_sk);
+        (dk.to_bytes(), ek.to_bytes(), x_sk, x_pk)
+    };
+    let gen_mc = || {
+        // Layer 3: Classic McEliece 6688128
+        let mut rng = rand08::rngs::OsRng;
+        classic_mceliece_rust::keypair_boxed(&mut rng)
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let ((dk_seed, ek_bytes, x_sk, x_pk), (mc_pk, mc_sk)) = rayon::join(gen_fast, gen_mc);
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let ((dk_seed, ek_bytes, x_sk, x_pk), (mc_pk, mc_sk)) = (gen_fast(), gen_mc());
 
     let mut public = Vec::with_capacity(1_050_000);
     public.extend_from_slice(b"QTALAPK1");
@@ -398,7 +409,18 @@ fn parse_secret(buf: &[u8]) -> Result<ParsedSecret<'_>> {
     })
 }
 
-fn derive_key(suite: u8, transcript: &[u8], ss1: &[u8], ss2: &[u8], ss3: &[u8]) -> [u8; 32] {
+#[allow(clippy::too_many_arguments)]
+fn derive_key(
+    suite: u8,
+    pk_hash: &[u8],
+    mlkem_ct: &[u8],
+    eph_pk: &[u8; 32],
+    mc_ct: &[u8],
+    context: &[u8],
+    ss1: &[u8],
+    ss2: &[u8],
+    ss3: &[u8],
+) -> [u8; 32] {
     // Fixed-length concatenation only: each shared secret is exactly
     // 32 bytes, so concatenation is unambiguous. Fail-closed: callers
     // must return Err if any layer fails; never derive from a subset.
@@ -407,16 +429,25 @@ fn derive_key(suite: u8, transcript: &[u8], ss1: &[u8], ss2: &[u8], ss3: &[u8]) 
     assert_eq!(ss3.len(), 32);
     let mut salt_hasher = Sha512::new();
     salt_hasher.update(b"QTala v1 Triple Seal sealed-box context");
-    salt_hasher.update(transcript);
+    salt_hasher.update(pk_hash);
+    salt_hasher.update(mlkem_ct);
+    salt_hasher.update(eph_pk);
+    salt_hasher.update(mc_ct);
+    if !context.is_empty() {
+        salt_hasher.update(b"QTala ctx");
+        salt_hasher.update((context.len() as u64).to_le_bytes());
+        salt_hasher.update(context);
+    }
     let salt = salt_hasher.finalize();
-    let mut ikm = Vec::with_capacity(ss1.len() + ss2.len() + ss3.len());
-    ikm.extend_from_slice(ss1);
-    ikm.extend_from_slice(ss2);
-    ikm.extend_from_slice(ss3);
+    let mut ikm = [0u8; 96];
+    ikm[..32].copy_from_slice(ss1);
+    ikm[32..64].copy_from_slice(ss2);
+    ikm[64..96].copy_from_slice(ss3);
     let hk = Hkdf::<Sha512>::new(Some(&salt), &ikm);
     ikm.zeroize();
-    let mut info = b"QTala v1 message key".to_vec();
-    info.push(suite);
+    let mut info = [0u8; 21];
+    info[..20].copy_from_slice(b"QTala v1 message key");
+    info[20] = suite;
     let mut key = [0u8; 32];
     hk.expand(&info, &mut key)
         .expect("32-byte HKDF output is valid");
@@ -470,37 +501,58 @@ fn encrypt_ctx(
         return Err(Error::InvalidFormat);
     }
     let pk = parse_public(public)?;
-    // Layer 1
-    let ek_arr: &ml_kem::Key<EncapsulationKey1024> =
-        pk.mlkem_ek.try_into().map_err(|_| Error::InvalidKey)?;
-    let ek = EncapsulationKey1024::new(ek_arr).map_err(|_| Error::InvalidKey)?;
-    let (mlkem_ct, ss1) = ek.encapsulate();
-    // Layer 2: ephemeral X25519
-    let eph = EphemeralSecret::random();
-    let eph_pk = XPublic::from(&eph);
-    let ss2 = eph.diffie_hellman(&XPublic::from(pk.x_pk));
-    if !ss2.was_contributory() {
-        return Err(Error::InvalidKey);
-    }
-    // Layer 3
+    // Validate Layer 1 & Layer 3 lengths before spawning parallel work.
     if pk.mc_pk.len() != classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES {
         return Err(Error::InvalidKey);
     }
-    let mut mc_pk_buf = vec![0u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES].into_boxed_slice();
-    mc_pk_buf.copy_from_slice(pk.mc_pk);
-    let mc_pk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES]> =
-        mc_pk_buf.try_into().map_err(|_| Error::InvalidKey)?;
-    let mc_pk = classic_mceliece_rust::PublicKey::from(mc_pk_arr);
-    let mut rng = rand08::rngs::OsRng;
-    let (mc_ct, ss3) = classic_mceliece_rust::encapsulate_boxed(&mc_pk, &mut rng);
+    let ek_arr: &ml_kem::Key<EncapsulationKey1024> =
+        pk.mlkem_ek.try_into().map_err(|_| Error::InvalidKey)?;
+    let ek = EncapsulationKey1024::new(ek_arr).map_err(|_| Error::InvalidKey)?;
+
+    let fast_layers = || -> Result<(_, _, _, _, _)> {
+        // Layer 1: ML-KEM-1024
+        let (mlkem_ct, ss1) = ek.encapsulate();
+        // Layer 2: ephemeral X25519
+        let eph = EphemeralSecret::random();
+        let eph_pk = XPublic::from(&eph);
+        let ss2 = eph.diffie_hellman(&XPublic::from(pk.x_pk));
+        if !ss2.was_contributory() {
+            return Err(Error::InvalidKey);
+        }
+        // Hash 1 MB public key concurrently with McEliece encapsulation
+        let pk_hash = Sha512::digest(public);
+        Ok((mlkem_ct, ss1, eph_pk, ss2, pk_hash))
+    };
+    let mc_layer = || -> Result<_> {
+        // Layer 3: Classic McEliece 6688128
+        let mut mc_pk_buf =
+            vec![0u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES].into_boxed_slice();
+        mc_pk_buf.copy_from_slice(pk.mc_pk);
+        let mc_pk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_PUBLICKEYBYTES]> =
+            mc_pk_buf.try_into().map_err(|_| Error::InvalidKey)?;
+        let mc_pk = classic_mceliece_rust::PublicKey::from(mc_pk_arr);
+        let mut rng = rand08::rngs::OsRng;
+        Ok(classic_mceliece_rust::encapsulate_boxed(&mc_pk, &mut rng))
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let (fast_res, mc_res) = rayon::join(fast_layers, mc_layer);
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let (fast_res, mc_res) = (fast_layers(), mc_layer());
+    let (mlkem_ct, ss1, eph_pk, ss2, pk_hash) = fast_res?;
+    let (mc_ct, ss3) = mc_res?;
 
     // Header (also AEAD associated data, nonce inclusive)
-    let mut out = Vec::new();
+    let header_cap = 8 + 1 + 1 + 1 + 64 + 4 + MLKEM_CT_LEN + 32 + 4 + mc_ct.as_array().len() + 12;
+    let body_cap = if opts.pad_to_bucket {
+        bucket_len(message.len()) + 16
+    } else {
+        message.len() + 16
+    };
+    let mut out = Vec::with_capacity(header_cap + body_cap);
     out.extend_from_slice(b"QTALACT1");
     out.push(VERSION);
     out.push(pk.suite);
     out.push(if opts.pad_to_bucket { FLAG_PADDED } else { 0 });
-    let pk_hash = Sha512::digest(public);
     out.extend_from_slice(&pk_hash);
     put_blob(&mut out, mlkem_ct.as_ref());
     out.extend_from_slice(eph_pk.as_bytes());
@@ -509,25 +561,17 @@ fn encrypt_ctx(
     os_random(&mut nonce)?;
     out.extend_from_slice(&nonce);
 
-    let mut transcript = Vec::new();
-    transcript.extend_from_slice(&pk_hash);
-    transcript.extend_from_slice(mlkem_ct.as_ref());
-    transcript.extend_from_slice(eph_pk.as_bytes());
-    transcript.extend_from_slice(mc_ct.as_array());
-    if !context.is_empty() {
-        transcript.extend_from_slice(b"QTala ctx");
-        transcript.extend_from_slice(&(context.len() as u64).to_le_bytes());
-        transcript.extend_from_slice(context);
-    }
-
     let mut key = derive_key(
         pk.suite,
-        &transcript,
+        &pk_hash,
+        mlkem_ct.as_ref(),
+        eph_pk.as_bytes(),
+        mc_ct.as_array(),
+        context,
         ss1.as_ref(),
         ss2.as_bytes(),
         ss3.as_array(),
     );
-    let aad = out.clone();
     let framed;
     let message: &[u8] = if opts.pad_to_bucket {
         let total = bucket_len(message.len());
@@ -548,7 +592,7 @@ fn encrypt_ctx(
                     (&nonce).into(),
                     AesPayload {
                         msg: message,
-                        aad: &aad,
+                        aad: &out,
                     },
                 )
                 .map_err(|_| Error::DecryptionFailed)
@@ -560,7 +604,7 @@ fn encrypt_ctx(
                     (&nonce).into(),
                     AesPayload {
                         msg: message,
-                        aad: &aad,
+                        aad: &out,
                     },
                 )
                 .map_err(|_| Error::DecryptionFailed)
@@ -596,7 +640,7 @@ fn decrypt_ctx(secret: &[u8], ciphertext: &[u8], context: &[u8]) -> Result<Vec<u
     if flags & !FLAG_PADDED != 0 {
         return Err(Error::InvalidFormat);
     }
-    let pk_hash = r.take(64)?.to_vec();
+    let pk_hash = r.take(64)?;
     let mlkem_ct = r.blob_exact(MLKEM_CT_LEN)?;
     let eph_pk: [u8; 32] = r.take(32)?.try_into().unwrap();
     let mc_ct = r.blob_exact(classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES)?;
@@ -619,46 +663,52 @@ fn decrypt_ctx(secret: &[u8], ciphertext: &[u8], context: &[u8]) -> Result<Vec<u
     }
     let aad = &ciphertext[..header_len];
 
-    let seed_arr: &ml_kem::Seed = sk.mlkem_seed.try_into().map_err(|_| Error::InvalidKey)?;
-    let dk = DecapsulationKey1024::from_seed(*seed_arr);
-    let ct_arr: &ml_kem::Ciphertext<MlKem1024> =
-        mlkem_ct.try_into().map_err(|_| Error::InvalidKey)?;
-    let ss1 = dk.decapsulate(ct_arr);
-    let x_sk = StaticSecret::from(sk.x_sk);
-    let ss2 = x_sk.diffie_hellman(&XPublic::from(eph_pk));
-    if !ss2.was_contributory() {
-        return Err(Error::DecryptionFailed);
-    }
     if mc_ct.len() != classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES
         || sk.mc_sk.len() != classic_mceliece_rust::CRYPTO_SECRETKEYBYTES
     {
         return Err(Error::InvalidKey);
     }
-    let mc_ct_obj = classic_mceliece_rust::Ciphertext::from(
-        <[u8; classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES]>::try_from(mc_ct)
-            .map_err(|_| Error::InvalidKey)?,
-    );
-    let mut mc_sk_buf = vec![0u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES].into_boxed_slice();
-    mc_sk_buf.copy_from_slice(sk.mc_sk);
-    let mc_sk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES]> =
-        mc_sk_buf.try_into().map_err(|_| Error::InvalidKey)?;
-    let mc_sk = classic_mceliece_rust::SecretKey::from(mc_sk_arr);
-    let ss3 = classic_mceliece_rust::decapsulate_boxed(&mc_ct_obj, &mc_sk);
+    let seed_arr: &ml_kem::Seed = sk.mlkem_seed.try_into().map_err(|_| Error::InvalidKey)?;
+    let ct_arr: &ml_kem::Ciphertext<MlKem1024> =
+        mlkem_ct.try_into().map_err(|_| Error::InvalidKey)?;
 
-    let mut transcript = Vec::new();
-    transcript.extend_from_slice(&pk_hash);
-    transcript.extend_from_slice(mlkem_ct);
-    transcript.extend_from_slice(&eph_pk);
-    transcript.extend_from_slice(mc_ct);
-    if !context.is_empty() {
-        transcript.extend_from_slice(b"QTala ctx");
-        transcript.extend_from_slice(&(context.len() as u64).to_le_bytes());
-        transcript.extend_from_slice(context);
-    }
+    let fast_decaps = || -> Result<(_, _)> {
+        let dk = DecapsulationKey1024::from_seed(*seed_arr);
+        let ss1 = dk.decapsulate(ct_arr);
+        let x_sk = StaticSecret::from(sk.x_sk);
+        let ss2 = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+        if !ss2.was_contributory() {
+            return Err(Error::DecryptionFailed);
+        }
+        Ok((ss1, ss2))
+    };
+    let mc_decaps = || -> Result<_> {
+        let mc_ct_obj = classic_mceliece_rust::Ciphertext::from(
+            <[u8; classic_mceliece_rust::CRYPTO_CIPHERTEXTBYTES]>::try_from(mc_ct)
+                .map_err(|_| Error::InvalidKey)?,
+        );
+        let mut mc_sk_buf =
+            vec![0u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES].into_boxed_slice();
+        mc_sk_buf.copy_from_slice(sk.mc_sk);
+        let mc_sk_arr: Box<[u8; classic_mceliece_rust::CRYPTO_SECRETKEYBYTES]> =
+            mc_sk_buf.try_into().map_err(|_| Error::InvalidKey)?;
+        let mc_sk = classic_mceliece_rust::SecretKey::from(mc_sk_arr);
+        Ok(classic_mceliece_rust::decapsulate_boxed(&mc_ct_obj, &mc_sk))
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let (fast_res, mc_res) = rayon::join(fast_decaps, mc_decaps);
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let (fast_res, mc_res) = (fast_decaps(), mc_decaps());
+    let (ss1, ss2) = fast_res?;
+    let ss3 = mc_res?;
 
     let mut key = derive_key(
         suite,
-        &transcript,
+        pk_hash,
+        mlkem_ct,
+        &eph_pk,
+        mc_ct,
+        context,
         ss1.as_ref(),
         ss2.as_bytes(),
         ss3.as_array(),
