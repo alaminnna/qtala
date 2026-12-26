@@ -236,19 +236,33 @@ function setupLocksAnimation() {
   }
 }
 
-// ---------- GitHub Star Count (graceful fallback if private/offline) ----------
+// ---------- GitHub Star Count (live fetch + 5-min cache) ----------
 async function loadGitHubStars() {
   const els = document.querySelectorAll("[data-gh-stars]");
   if (!els.length) return;
+  const formatStars = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const apply = (n) => els.forEach((el) => { el.textContent = formatStars(n); });
   try {
-    const res = await fetch("https://api.github.com/repos/alaminnna/qtala");
+    const cached = JSON.parse(localStorage.getItem("qtala_gh_stars") || "null");
+    if (cached && typeof cached.n === "number" && Date.now() - cached.t < 5 * 60 * 1000) {
+      apply(cached.n);
+      return;
+    }
+  } catch { /* ignore storage errors */ }
+  try {
+    const res = await fetch("https://api.github.com/repos/alaminnna/qtala", {
+      headers: { Accept: "application/vnd.github+json" },
+    });
     if (!res.ok) return;
     const data = await res.json();
     if (typeof data.stargazers_count === "number") {
-      els.forEach((el) => { el.textContent = String(data.stargazers_count); });
+      apply(data.stargazers_count);
+      try {
+        localStorage.setItem("qtala_gh_stars", JSON.stringify({ n: data.stargazers_count, t: Date.now() }));
+      } catch { /* ignore */ }
     }
   } catch {
-    // Keep default "GitHub" label when offline or private repo.
+    // Graceful fallback when offline or repository is private.
   }
 }
 

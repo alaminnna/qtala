@@ -940,6 +940,61 @@ main {
 .bar-fill.red { background: var(--red); }
 .bar-fill.yellow { background: var(--yellow); }
 
+/* ---------- Crisp Flat Editorial Polish (zero gradients) ---------- */
+.tile, .hero-logo-box, .demo-panel, .table-wrap, .bar-chart, .anim-stage, .locks-stage, .doc-card, .faq-list, .code-card {
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.btn {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.btn:hover {
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.pkg-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.pkg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: var(--border-thin);
+  background: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.pkg-pill:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.pkg-pill .dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border: 1px solid var(--ink);
+}
+
+.pkg-pill .dot-npm { background: var(--red); }
+.pkg-pill .dot-pypi { background: var(--yellow); }
+.pkg-pill .dot-gh { background: var(--ink); }
+
 @media (prefers-reduced-motion: reduce) {
   main { animation: none; }
   .flow-pipe::after, .flow-node.pulse { animation: none; }
