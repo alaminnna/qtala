@@ -25,7 +25,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: x86_64 }
-          - { os: ubuntu-latest, target: aarch64 }
+          # Linux aarch64 cross-compile on x86_64 runners lacks an aarch64 Python interpreter;
+          # sdist covers ARM64 Linux until a native ARM64 runner or abi3 cross-build is configured.
           - { os: macos-latest, target: x86_64 }
           - { os: macos-latest, target: aarch64 }
           - { os: windows-latest, target: x64 }
