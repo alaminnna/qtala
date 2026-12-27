@@ -98,6 +98,28 @@
         </table>
       </div>
 
+      <!-- 0b. v0.11.0 Constrained 0.1 CPU / 512 MB RAM -->
+      <h2>v0.11.0 constrained container (0.1 CPU · 512 MB RAM · peak RAM 7.6 MB)</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th class="num">Median (ms)</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>lite</code> encrypt / decrypt</td><td class="num">0.102 / 0.076 ms</td><td>X25519 only — NOT quantum-safe</td></tr>
+            <tr><td><code>balanced</code> encrypt / decrypt</td><td class="num">0.160 / 0.144 ms</td><td>ML-KEM-1024 + X25519 (NIST Cat 5)</td></tr>
+            <tr><td><code>max</code> encrypt (raw)</td><td class="num">2.989 ms</td><td>Triple Seal (handle avoids 1 MB hash/copy)</td></tr>
+            <tr><td><code>max</code> decrypt (Triple Seal)</td><td class="num">804.7 ms</td><td>Rate-limit untrusted decrypt endpoints</td></tr>
+            <tr><td><code>max</code> keygen</td><td class="num">13,940 ms</td><td>Generate keypairs ahead of need</td></tr>
+            <tr><td>Peak RSS</td><td class="num"><strong>7.6 MB</strong></td><td>Inside 512 MB RAM cap</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <!-- 1. Normal (1 core) -->
       <h2>Normal server (1 CPU core — historical v0.10.0 reference)</h2>
       <div class="table-wrap" style="margin-bottom: 36px;">

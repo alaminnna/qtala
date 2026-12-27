@@ -567,3 +567,38 @@ The same message padded: 1,919 + 256 = **2,175 bytes**.
 The same message authenticated (unpadded inner): 6,705 + 5 =
 **6,710 bytes**. As a session message after the 2,175-byte handshake:
 62 + 5 = **67 bytes**.
+
+## v0.11.0 format additions
+
+### Passphrase-wrapped secret key (`QTALAWP2`, Argon2id)
+
+`wrap_secret()` emits `QTALAWP2` (legacy `QTALAWP1` HKDF-SHA512 remains readable via `unwrap_secret()`):
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 8 | Magic: ASCII `QTALAWP2` |
+| 8 | 1 | Version: `0x02` |
+| 9 | 4 | `m_cost_kib` u32 LE (default `65536`; allowed `8192..=262144`) |
+| 13 | 4 | `t_cost` u32 LE (default `3`; allowed `1..=16`) |
+| 17 | 4 | `p_cost` u32 LE (default `4`; allowed `1..=16`) |
+| 21 | 32 | Random salt |
+| 53 | 12 | Random AES-256-GCM nonce |
+| 65 | variable | AES-256-GCM ciphertext ‖ 16-byte tag (AAD = bytes `0..65`) |
+
+### Chunked streaming AEAD (`QTALASTR`)
+
+Header: `"QTALASTR"` (8B) ‖ version `0x01` (1B) ‖ suite `0x01`/`0x02` (1B) ‖ `chunk_size u32` LE (`1024..=16 MiB`) ‖ `nonce_prefix` (4B) ‖ `wrapped_key_len u32` LE ‖ QTala sealed-box ciphertext wrapping a random 32B stream key.
+
+Each chunk: `index u64` LE (8B, strictly `0, 1, ...`) ‖ `is_final u8` (`0` or `1`) ‖ `ct_len u32` LE ‖ AEAD ciphertext ‖ 16B tag.
+- Nonce: `nonce_prefix (4B) || index u64 LE (8B)`.
+- AAD: `SHA256(header) (32B) || index u64 LE (8B) || is_final (1B) || chunk_size u32 LE (4B)`.
+- Truncation, trailing bytes, reordering, duplication, and tampering all fail closed.
+
+### Identity-authenticated sessions (`AuthSession`)
+
+Uses disjoint domains `"QTala v2 AuthSession handshake"`, `"QTala v2 AuthSession fast rekey"`, and `"QTala v2 AuthSession full rehandshake"`:
+- `QTALAAHS` (v2): initiator signed offer (wrapped `QTALAAI1` init payload + hybrid ML-DSA-87/Ed25519 signature over `H0`).
+- `QTALAAAC` (v2): responder HMAC-SHA256 key confirmation MAC + hybrid signature.
+- `QTALAAMG` (v2, suite `0x31`): session message (46B header AAD + AES-256-GCM + 16B tag).
+- `QTALAFRO` / `QTALAFRR` (v2): fast ephemeral X25519 + ML-KEM-1024 rekey with confirmation MAC.
+- `QTALARA1` / `QTALARA2` (v2): full identity-authenticated re-handshake enforced by `RekeyPolicy`.

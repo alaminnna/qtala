@@ -1,6 +1,7 @@
 # Security Policy
 
 **QTala v0.11.0** is a maximum-security design, **not yet independently audited**, and **not 1.0**.
+- **OTF Security Lab:** application **#24988** submitted 2026-12-28 (under review).
 
 See the full security model, threat analysis, and honest limits in [docs/SECURITY.md](docs/SECURITY.md).
 

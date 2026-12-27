@@ -98,6 +98,13 @@ Full tables: [docs/BENCHMARKS.md](https://github.com/alaminnna/qtala/blob/main/d
 
 **Hardening (v0.11.0):** `AuthSession` mutual auth + transcript-bound rekey + enforced periodic re-handshake, Argon2id passphrase wrapping (`QTALAWP2`), chunked streaming AEAD (`QTALASTR`), bounded OOO session window (`MAX_OUT_OF_ORDER_SKIP = 64`), attack tests, weekly scheduled fuzz/audit/deny CI.
 
+**Audit status:** OTF Security Lab application **#24988** submitted 2026-12-28 (under review). Not yet independently audited; not `1.0`.
+
+## Constrained (0.1 CPU · 512 MB RAM · peak RSS 7.6 MB)
+
+- `lite` enc/dec: `0.102` / `0.076 ms` (NOT quantum-safe) · `balanced` enc/dec: `0.160` / `0.144 ms`
+- `max` enc (raw): `2.989 ms` · `max` dec: `804.7 ms` · `max` keygen: `13,940 ms`
+
 ## Links
 
 - **Website:** [qtala.vercel.app](https://qtala.vercel.app)
