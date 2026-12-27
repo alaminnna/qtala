@@ -70,6 +70,11 @@ jobs:
         with:
           name: sdist
           path: dist
+      - name: Verify README + sdist/wheel metadata (twine check)
+        run: |
+          pip install --quiet twine
+          twine check --strict dist/*
+          python -c "import tarfile, zipfile, glob; sd=glob.glob('dist/*.tar.gz')[0]; assert any(n.endswith('/README.md') for n in tarfile.open(sd).getnames()), 'README missing from sdist'; wh=glob.glob('dist/*.whl')[0]; z=zipfile.ZipFile(wh); m=[n for n in z.namelist() if n.endswith('METADATA')][0]; t=z.read(m).decode(); assert 'Description-Content-Type: text/markdown' in t and len(t) > 2000, 'METADATA description missing'; print('PyPI README + METADATA OK')"
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}
@@ -102,6 +107,13 @@ jobs:
           }
           console.log('Version guard + Symbol surface OK:', pkg);
           "
+      - name: Verify npm tarball contains README.md and LICENSE
+        working-directory: npm
+        run: |
+          OUT="$(npm pack --dry-run 2>&1)"
+          echo "$OUT"
+          echo "$OUT" | grep -q "README.md" || (echo "ERROR: README.md missing from npm tarball" && exit 1)
+          echo "$OUT" | grep -q "LICENSE-MIT" || (echo "ERROR: LICENSE-MIT missing from npm tarball" && exit 1)
       - uses: actions/upload-artifact@v4
         with: { name: npm-package, path: npm }
       - name: Publish to npm

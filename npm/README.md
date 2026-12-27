@@ -18,7 +18,7 @@ Built by **Al A Min ([@alaminnna](https://github.com/alaminnna))** · [alaminnna
 
 </div>
 
-> **Audit notice (`v0.10.2`):** QTala has **not** been independently externally audited yet and is not `1.0`.
+> **Audit notice (`v0.10.3`):** QTala has **not** been independently externally audited yet and is not `1.0`.
 > Do not use it for sensitive production data until external review is complete.
 > Never claims "unbreakable" or "fastest". Breaking default QTala (`max`) must require
 > breaking three unrelated mathematical problems at once.

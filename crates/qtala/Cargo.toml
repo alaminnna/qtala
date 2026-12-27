@@ -6,4 +6,4 @@ license.workspace = true
 description = "QTala: maximum-security triple-hybrid post-quantum encryption"
 
 [dependencies]
-qtala-core = { version = "0.10.2", path = "../qtala-core" }
+qtala-core = { version = "0.10.3", path = "../qtala-core" }
