@@ -41,7 +41,14 @@ export class SecretKeyHandle {
     [Symbol.dispose](): void;
     clear(): void;
     decrypt(ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_authenticated(recipient_public: Uint8Array | number[], sender_identity_public: Uint8Array | number[], ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_with_context(context: Uint8Array | number[], ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_with_min_level(ciphertext: Uint8Array | number[], min_level: string): Uint8Array;
+    /**
+     * DEPRECATED for runtime use: prefer handle methods so secret bytes stay in WASM memory.
+     */
     export_secret(): Uint8Array;
+    session_accept(handshake: Uint8Array | number[]): Session;
 }
 
 /**
@@ -86,6 +93,12 @@ export function import_secret_handle(secret: Uint8Array | number[]): SecretKeyHa
 
 export function keypair(): Keypair;
 
+/**
+ * Generate a keypair for a difficulty level: "lite", "compact", "balanced", or "max" (default).
+ * "lite" is X25519 only and is NOT quantum-safe.
+ */
+export function keypair_level(level: string): Keypair;
+
 export function keypair_with_suite(suite: number): Keypair;
 
 export function session_accept(recipient_secret: Uint8Array | number[], handshake: Uint8Array | number[]): Session;
@@ -129,13 +142,18 @@ export interface InitOutput {
     readonly initiatedsession_handshake: (a: number) => [number, number];
     readonly initiatedsession_take_session: (a: number) => [number, number, number];
     readonly keypair: () => [number, number, number];
+    readonly keypair_level: (a: number, b: number) => [number, number, number];
     readonly keypair_public: (a: number) => [number, number];
     readonly keypair_secret: (a: number) => [number, number];
     readonly keypair_take_secret_handle: (a: number) => number;
     readonly keypair_with_suite: (a: number) => [number, number, number];
     readonly secretkeyhandle_clear: (a: number) => void;
     readonly secretkeyhandle_decrypt: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly secretkeyhandle_decrypt_authenticated: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly secretkeyhandle_decrypt_with_context: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly secretkeyhandle_decrypt_with_min_level: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly secretkeyhandle_export_secret: (a: number) => [number, number];
+    readonly secretkeyhandle_session_accept: (a: number, b: number, c: number) => [number, number, number];
     readonly session_accept: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly session_epoch: (a: number) => bigint;
     readonly session_initiate: (a: number, b: number) => [number, number, number];
@@ -155,6 +173,7 @@ export interface InitOutput {
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

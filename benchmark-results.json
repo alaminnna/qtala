@@ -1,0 +1,364 @@
+{
+  "timestamp": "2026-12-27T12:29:49.461Z",
+  "node_version": "v22.22.0",
+  "platform": "win32 x64",
+  "cpu": "AMD Ryzen 7 PRO 3700U w/ Radeon Vega Mobile Gfx",
+  "cores": 8,
+  "total_mem_gb": 13.9,
+  "results": [
+    {
+      "scheme": "node:crypto AES-256-GCM",
+      "package": "node:crypto (OpenSSL native)",
+      "quantum_safe": "Symmetric only (no key exchange)",
+      "layers": "AES-256-GCM (no KEM)",
+      "pk_bytes": 32,
+      "overhead_bytes": 16,
+      "keygen": null,
+      "encrypt_32b": {
+        "median_ms": 0.0322,
+        "p95_ms": 0.0615,
+        "samples": 2000
+      },
+      "encrypt_1k": {
+        "median_ms": 0.0277,
+        "p95_ms": 0.0564,
+        "samples": 2000
+      },
+      "decrypt_32b": {
+        "median_ms": 0.0212,
+        "p95_ms": 0.0342,
+        "samples": 2000
+      },
+      "decrypt_1k": {
+        "median_ms": 0.0221,
+        "p95_ms": 0.0467,
+        "samples": 2000
+      }
+    },
+    {
+      "scheme": "libsodium sealed box",
+      "package": "libsodium-wrappers (WASM)",
+      "quantum_safe": "No",
+      "layers": "X25519 + XSalsa20-Poly1305 (1 family)",
+      "pk_bytes": 32,
+      "overhead_bytes": 48,
+      "keygen": {
+        "median_ms": 0.1154,
+        "p95_ms": 0.2033,
+        "samples": 1000
+      },
+      "encrypt_32b": {
+        "median_ms": 0.5295,
+        "p95_ms": 0.8368,
+        "samples": 1000
+      },
+      "encrypt_1k": {
+        "median_ms": 0.4591,
+        "p95_ms": 0.796,
+        "samples": 1000
+      },
+      "decrypt_32b": {
+        "median_ms": 0.3217,
+        "p95_ms": 0.4983,
+        "samples": 1000
+      },
+      "decrypt_1k": {
+        "median_ms": 0.3308,
+        "p95_ms": 0.5049,
+        "samples": 1000
+      }
+    },
+    {
+      "scheme": "tweetnacl box",
+      "package": "tweetnacl (pure JS)",
+      "quantum_safe": "No",
+      "layers": "X25519 + XSalsa20-Poly1305 (1 family)",
+      "pk_bytes": 32,
+      "overhead_bytes": 16,
+      "keygen": {
+        "median_ms": 1.83615,
+        "p95_ms": 2.3681,
+        "samples": 500
+      },
+      "encrypt_32b": {
+        "median_ms": 1.89315,
+        "p95_ms": 2.5653,
+        "samples": 1000
+      },
+      "encrypt_1k": {
+        "median_ms": 1.8339,
+        "p95_ms": 2.3483,
+        "samples": 1000
+      },
+      "decrypt_32b": {
+        "median_ms": 1.82245,
+        "p95_ms": 2.6594,
+        "samples": 1000
+      },
+      "decrypt_1k": {
+        "median_ms": 1.83195,
+        "p95_ms": 2.4173,
+        "samples": 1000
+      }
+    },
+    {
+      "scheme": "noble X25519+ChaCha20-Poly1305",
+      "package": "@noble/curves + @noble/ciphers (JS)",
+      "quantum_safe": "No",
+      "layers": "X25519 + ChaCha20-Poly1305 (1 family)",
+      "pk_bytes": 32,
+      "overhead_bytes": 48,
+      "keygen": {
+        "median_ms": 2.5521,
+        "p95_ms": 3.8335,
+        "samples": 500
+      },
+      "encrypt_32b": {
+        "median_ms": 10.91725,
+        "p95_ms": 14.8197,
+        "samples": 500
+      },
+      "encrypt_1k": {
+        "median_ms": 10.84595,
+        "p95_ms": 14.4052,
+        "samples": 500
+      },
+      "decrypt_32b": {
+        "median_ms": 8.04935,
+        "p95_ms": 9.6324,
+        "samples": 500
+      },
+      "decrypt_1k": {
+        "median_ms": 8.01925,
+        "p95_ms": 9.4433,
+        "samples": 500
+      }
+    },
+    {
+      "scheme": "noble-mlkem-768",
+      "package": "@noble/post-quantum (pure JS)",
+      "quantum_safe": "Yes (Cat 3, KEM only)",
+      "layers": "ML-KEM-768 (1 family, no AEAD)",
+      "pk_bytes": 1184,
+      "overhead_bytes": 1088,
+      "keygen": {
+        "median_ms": 0.2868,
+        "p95_ms": 0.5964,
+        "samples": 500
+      },
+      "encrypt_32b": {
+        "median_ms": 0.2998,
+        "p95_ms": 0.5291,
+        "samples": 1000
+      },
+      "encrypt_1k": null,
+      "decrypt_32b": {
+        "median_ms": 0.3577,
+        "p95_ms": 0.6256,
+        "samples": 1000
+      },
+      "decrypt_1k": null
+    },
+    {
+      "scheme": "noble-mlkem-1024",
+      "package": "@noble/post-quantum (pure JS)",
+      "quantum_safe": "Yes (Cat 5, KEM only)",
+      "layers": "ML-KEM-1024 (1 family, no AEAD)",
+      "pk_bytes": 1568,
+      "overhead_bytes": 1568,
+      "keygen": {
+        "median_ms": 0.406,
+        "p95_ms": 0.7138,
+        "samples": 500
+      },
+      "encrypt_32b": {
+        "median_ms": 0.4255,
+        "p95_ms": 0.6409,
+        "samples": 1000
+      },
+      "encrypt_1k": null,
+      "decrypt_32b": {
+        "median_ms": 0.51095,
+        "p95_ms": 0.8638,
+        "samples": 1000
+      },
+      "decrypt_1k": null
+    },
+    {
+      "scheme": "node:crypto RSA-3072-OAEP",
+      "package": "node:crypto (OpenSSL native)",
+      "quantum_safe": "No",
+      "layers": "RSA-3072 (1 family)",
+      "pk_bytes": 384,
+      "overhead_bytes": 352,
+      "keygen": {
+        "median_ms": 649.78065,
+        "p95_ms": 2288.0905,
+        "samples": 10
+      },
+      "encrypt_32b": {
+        "median_ms": 0.1653,
+        "p95_ms": 0.2884,
+        "samples": 500
+      },
+      "encrypt_1k": null,
+      "decrypt_32b": {
+        "median_ms": 6.6729,
+        "p95_ms": 8.704,
+        "samples": 200
+      },
+      "decrypt_1k": null
+    },
+    {
+      "scheme": "qtala-lite",
+      "package": "qtala@0.10.0 (WASM)",
+      "quantum_safe": "No (X25519 only)",
+      "layers": "X25519 (1 family)",
+      "pk_bytes": 42,
+      "overhead_bytes": 135,
+      "keygen": {
+        "median_ms": 0.1933,
+        "p95_ms": 0.3577,
+        "samples": 200
+      },
+      "encrypt_32b": {
+        "median_ms": 0.6066,
+        "p95_ms": 0.9654,
+        "samples": 1000
+      },
+      "encrypt_1k": {
+        "median_ms": 0.6385,
+        "p95_ms": 1.079,
+        "samples": 1000
+      },
+      "decrypt_32b": {
+        "median_ms": 0.437,
+        "p95_ms": 0.6221,
+        "samples": 1000
+      },
+      "decrypt_1k": {
+        "median_ms": 0.476,
+        "p95_ms": 0.6383,
+        "samples": 1000
+      }
+    },
+    {
+      "scheme": "qtala-compact",
+      "package": "qtala@0.10.0 (WASM)",
+      "quantum_safe": "Yes (Cat 3)",
+      "layers": "ML-KEM-768 + X25519 (2 families)",
+      "pk_bytes": 1230,
+      "overhead_bytes": 1227,
+      "keygen": {
+        "median_ms": 0.37335,
+        "p95_ms": 0.6278,
+        "samples": 200
+      },
+      "encrypt_32b": {
+        "median_ms": 0.85615,
+        "p95_ms": 1.3819,
+        "samples": 1000
+      },
+      "encrypt_1k": {
+        "median_ms": 0.8681,
+        "p95_ms": 1.296,
+        "samples": 1000
+      },
+      "decrypt_32b": {
+        "median_ms": 0.7828,
+        "p95_ms": 1.1661,
+        "samples": 1000
+      },
+      "decrypt_1k": {
+        "median_ms": 0.84615,
+        "p95_ms": 1.4345,
+        "samples": 1000
+      }
+    },
+    {
+      "scheme": "qtala-balanced",
+      "package": "qtala@0.10.0 (WASM)",
+      "quantum_safe": "Yes (Cat 5)",
+      "layers": "ML-KEM-1024 + X25519 (2 families)",
+      "pk_bytes": 1614,
+      "overhead_bytes": 1707,
+      "keygen": {
+        "median_ms": 0.5981,
+        "p95_ms": 1.6763,
+        "samples": 200
+      },
+      "encrypt_32b": {
+        "median_ms": 0.99145,
+        "p95_ms": 1.6267,
+        "samples": 1000
+      },
+      "encrypt_1k": {
+        "median_ms": 0.99215,
+        "p95_ms": 1.7289,
+        "samples": 1000
+      },
+      "decrypt_32b": {
+        "median_ms": 0.9325,
+        "p95_ms": 1.5413,
+        "samples": 1000
+      },
+      "decrypt_1k": {
+        "median_ms": 1.0133,
+        "p95_ms": 1.8196,
+        "samples": 1000
+      }
+    },
+    {
+      "scheme": "qtala-max",
+      "package": "qtala@0.10.0 (WASM)",
+      "quantum_safe": "Yes (Cat 5)",
+      "layers": "ML-KEM-1024 + X25519 + McEliece 6688128 (3 families)",
+      "pk_bytes": 1046610,
+      "overhead_bytes": 1919,
+      "keygen": {
+        "median_ms": 7853.1484,
+        "p95_ms": 10490.1874,
+        "samples": 3
+      },
+      "encrypt_32b": {
+        "median_ms": 15.2242,
+        "p95_ms": 18.0264,
+        "samples": 50
+      },
+      "encrypt_1k": {
+        "median_ms": 15.2132,
+        "p95_ms": 19.5785,
+        "samples": 50
+      },
+      "decrypt_32b": {
+        "median_ms": 162.8638,
+        "p95_ms": 179.3862,
+        "samples": 50
+      },
+      "decrypt_1k": {
+        "median_ms": 161.21045,
+        "p95_ms": 180.0043,
+        "samples": 50
+      }
+    },
+    {
+      "scheme": "qtala-session (balanced, AES-256-GCM)",
+      "package": "qtala@0.10.0 (WASM)",
+      "quantum_safe": "Yes (Cat 5 handshake)",
+      "layers": "ML-KEM-1024 + X25519 (2 families) + HKDF-SHA512 ratchet",
+      "pk_bytes": 1614,
+      "overhead_bytes": 62,
+      "send_32b": {
+        "median_ms": 0.0426,
+        "p95_ms": 0.089,
+        "samples": 2000
+      },
+      "recv_32b": {
+        "median_ms": 0.0278,
+        "p95_ms": 0.0513,
+        "samples": 2000
+      },
+      "sustained_pairs_per_sec": 11101
+    }
+  ]
+}

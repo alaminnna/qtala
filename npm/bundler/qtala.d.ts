@@ -41,7 +41,14 @@ export class SecretKeyHandle {
     [Symbol.dispose](): void;
     clear(): void;
     decrypt(ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_authenticated(recipient_public: Uint8Array | number[], sender_identity_public: Uint8Array | number[], ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_with_context(context: Uint8Array | number[], ciphertext: Uint8Array | number[]): Uint8Array;
+    decrypt_with_min_level(ciphertext: Uint8Array | number[], min_level: string): Uint8Array;
+    /**
+     * DEPRECATED for runtime use: prefer handle methods so secret bytes stay in WASM memory.
+     */
     export_secret(): Uint8Array;
+    session_accept(handshake: Uint8Array | number[]): Session;
 }
 
 /**
@@ -85,6 +92,12 @@ export function identity_keypair(): IdentityKeypair;
 export function import_secret_handle(secret: Uint8Array | number[]): SecretKeyHandle;
 
 export function keypair(): Keypair;
+
+/**
+ * Generate a keypair for a difficulty level: "lite", "compact", "balanced", or "max" (default).
+ * "lite" is X25519 only and is NOT quantum-safe.
+ */
+export function keypair_level(level: string): Keypair;
 
 export function keypair_with_suite(suite: number): Keypair;
 
