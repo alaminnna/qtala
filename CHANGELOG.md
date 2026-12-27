@@ -1,4 +1,10 @@
 # Changelog
+## 0.10.3 — 2026-12-27 (README shipping & CI metadata guards)
+- Bumped all crates/packages to `0.10.3` so npm and PyPI republish cleanly with verified READMEs.
+- Verified `npm/README.md` (`5.2 kB`) + `LICENSE-MIT` + `LICENSE-APACHE` inside `npm pack --dry-run` tarball.
+- Verified `crates/qtala-python/README.md` inside sdist (`qtala-0.10.3/README.md`) and wheel `METADATA` (`Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM`).
+- Added explicit CI guards in `.github/workflows/release.yml`: fail publish if `npm/README.md` is missing from tarball or if `twine check --strict` fails on wheel/sdist.
+
 ## 0.10.2 — 2026-12-27 (performance optimizations, native/FFI bindings, publish prep)
 - **Cached immutable handles (`qtala-core/src/handles.rs`):** `PublicKeyHandle` (hashes ~1 MB `max` public key once + boxes McEliece key once — **14.8x** faster Max encrypt on Ryzen 7 PRO 3700U, `3,481.65 µs` → `235.05 µs` median), `SecretKeyHandle` (expanded decaps keys, zeroized on drop), `IdentityHandle` (`sign` **-33%**, `1,451.95 µs` → `971.50 µs`), `IdentityPublicHandle` (`verify` **2.19x**, `606.05 µs` → `277.10 µs`). Max auth-enc with both handles: `14,759 µs` → **`1,498.85 µs` (9.85x)**.
 - **Session ratchet suites `0x13`/`0x14` (opt-in):** AES-256-GCM / ChaCha20-Poly1305 with HKDF-SHA256 ratchet and disjoint domain strings. Default `0x11`/`0x12` (HKDF-SHA512) unchanged; `accept()` auto-detects all four.
