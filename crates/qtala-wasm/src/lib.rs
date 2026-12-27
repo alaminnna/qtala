@@ -202,6 +202,160 @@ pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>, JsError>
 pub fn unwrap_secret(wrapped: &[u8], passphrase: &[u8]) -> Result<Vec<u8>, JsError> {
     qtala_core::unwrap_secret(wrapped, passphrase).map_err(|e| JsError::new(&e.to_string()))
 }
+/// Opaque cached public-key handle (`pk_hash` + parsed KEM keys).
+/// Eliminates repeated 1 MB SHA-512 hashing and 1 MB McEliece copy on encrypt().
+#[wasm_bindgen]
+pub struct PublicKeyHandle {
+    inner: qtala_core::PublicKeyHandle,
+}
+#[wasm_bindgen]
+impl PublicKeyHandle {
+    pub fn from_bytes(public_key: &[u8]) -> Result<PublicKeyHandle, JsError> {
+        let inner = qtala_core::PublicKeyHandle::from_bytes(public_key)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(PublicKeyHandle { inner })
+    }
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> String {
+        self.inner.level().as_str().to_string()
+    }
+    pub fn fingerprint(&self) -> Vec<u8> {
+        self.inner.pk_hash().to_vec()
+    }
+    pub fn encrypt(&self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .encrypt(message)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn encrypt_padded(&self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .encrypt_with_options(
+                message,
+                qtala_core::EncryptOptions {
+                    pad_to_bucket: true,
+                },
+            )
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn encrypt_with_context(&self, context: &[u8], message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .encrypt_with_context(context, message)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn encrypt_authenticated(
+        &self,
+        sender: &IdentityHandle,
+        message: &[u8],
+    ) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .encrypt_authenticated_with_handle(&sender.inner, message)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn session_initiate(&self) -> Result<InitiatedSession, JsError> {
+        let (s, hs) = self
+            .inner
+            .session_initiate()
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(InitiatedSession {
+            session: Some(Session { inner: s }),
+            handshake: hs,
+        })
+    }
+    pub fn session_initiate_with_suite(
+        &self,
+        session_suite: u8,
+    ) -> Result<InitiatedSession, JsError> {
+        let (s, hs) = self
+            .inner
+            .session_initiate_with_session_suite(session_suite)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(InitiatedSession {
+            session: Some(Session { inner: s }),
+            handshake: hs,
+        })
+    }
+}
+
+/// Opaque expanded identity signing handle (ML-DSA-87 + Ed25519).
+/// Zeroized on drop.
+#[wasm_bindgen]
+pub struct IdentityHandle {
+    inner: qtala_core::IdentityHandle,
+}
+#[wasm_bindgen]
+impl IdentityHandle {
+    pub fn from_secret(identity_secret: &[u8]) -> Result<IdentityHandle, JsError> {
+        let inner = qtala_core::IdentityHandle::from_secret(identity_secret)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(IdentityHandle { inner })
+    }
+    #[wasm_bindgen(getter)]
+    pub fn public_bytes(&self) -> Vec<u8> {
+        self.inner.public_bytes().to_vec()
+    }
+    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .sign(message)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+}
+
+/// Opaque cached identity verifying handle (ML-DSA-87 + Ed25519).
+#[wasm_bindgen]
+pub struct IdentityPublicHandle {
+    inner: qtala_core::IdentityPublicHandle,
+}
+#[wasm_bindgen]
+impl IdentityPublicHandle {
+    pub fn from_bytes(identity_public: &[u8]) -> Result<IdentityPublicHandle, JsError> {
+        let inner = qtala_core::IdentityPublicHandle::from_bytes(identity_public)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(IdentityPublicHandle { inner })
+    }
+    pub fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), JsError> {
+        self.inner
+            .verify(message, signature)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+}
+
+/// Opt-in precomputed X25519 ephemeral pool for `lite` ONLY (NOT quantum-safe).
+/// Pool leak loses forward secrecy for pooled messages. Single-use + zeroized.
+#[wasm_bindgen]
+pub struct LiteEphemeralPool {
+    inner: qtala_core::LiteEphemeralPool,
+}
+#[wasm_bindgen]
+impl LiteEphemeralPool {
+    pub fn create(recipient: &PublicKeyHandle, count: u32) -> Result<LiteEphemeralPool, JsError> {
+        let inner = qtala_core::LiteEphemeralPool::new(&recipient.inner, count as usize)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(LiteEphemeralPool { inner })
+    }
+    #[wasm_bindgen(getter)]
+    pub fn remaining(&self) -> u32 {
+        self.inner.remaining() as u32
+    }
+    pub fn encrypt(&mut self, message: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .encrypt(message)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+}
+
+#[wasm_bindgen]
+pub fn session_initiate_with_suite(
+    recipient_public: &[u8],
+    session_suite: u8,
+) -> Result<InitiatedSession, JsError> {
+    let (s, hs) = qtala_core::Session::initiate_with_session_suite(recipient_public, session_suite)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(InitiatedSession {
+        session: Some(Session { inner: s }),
+        handshake: hs,
+    })
+}
+
 #[wasm_bindgen]
 pub fn upgrade_secret_blob(secret: &[u8]) -> Result<Vec<u8>, JsError> {
     qtala_core::upgrade_secret_blob(secret).map_err(|e| JsError::new(&e.to_string()))

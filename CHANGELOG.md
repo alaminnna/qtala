@@ -1,4 +1,15 @@
 # Changelog
+## 0.10.2 — 2026-12-27 (performance optimizations, native/FFI bindings, publish prep)
+- **Cached immutable handles (`qtala-core/src/handles.rs`):** `PublicKeyHandle` (hashes ~1 MB `max` public key once + boxes McEliece key once — **14.8x** faster Max encrypt on Ryzen 7 PRO 3700U, `3,481.65 µs` → `235.05 µs` median), `SecretKeyHandle` (expanded decaps keys, zeroized on drop), `IdentityHandle` (`sign` **-33%**, `1,451.95 µs` → `971.50 µs`), `IdentityPublicHandle` (`verify` **2.19x**, `606.05 µs` → `277.10 µs`). Max auth-enc with both handles: `14,759 µs` → **`1,498.85 µs` (9.85x)**.
+- **Session ratchet suites `0x13`/`0x14` (opt-in):** AES-256-GCM / ChaCha20-Poly1305 with HKDF-SHA256 ratchet and disjoint domain strings. Default `0x11`/`0x12` (HKDF-SHA512) unchanged; `accept()` auto-detects all four.
+- **Level parallel (native only):** `rayon::join` for Balanced ML-KEM-1024 ‖ X25519 behind `parallel` feature; WASM remains serial (`--no-default-features`).
+- **Opt-in `LiteEphemeralPool`:** `lite` only (NOT quantum-safe). Single-use, zeroized on consume/drop, capped at `4,096`, fail-closed on exhaustion (`172 µs` → **`5.30 µs`** median).
+- **WASM v0.10.2 rebuilt** (`wasm-pack 0.13.1`, `--release`, `wasm-opt`, `lto="fat"`, `codegen-units=1`) into `npm/nodejs/`, `npm/web/`, `npm/bundler/`, and `web/assets/wasm/` (`qtala_bg.wasm`: **`498,911`** bytes, SHA-256 `E5B1A1F05DE52CF4D5421EDAA516A031366D093BB27794CA40862E8E9BF08507`). Exposes `PublicKeyHandle`, `IdentityHandle`, `IdentityPublicHandle`, `LiteEphemeralPool`, and `session_initiate_with_suite`.
+- **Native Node.js (`napi-rs`):** `crates/qtala-napi` + `npm/loader.js` (`qtala/native` prefers `@qtala/native-*` optional platform packages, falls back cleanly to WASM). Measured on Node v22.22.0 `win32-x64`: Balanced enc **3.12x**, Balanced dec **3.40x**, Session **1.99x** vs WASM.
+- **Python v0.10.2:** `PublicKeyHandle`, `IdentityHandle`, `IdentityPublicHandle`, `LiteEphemeralPool`, `session_initiate_with_suite` exposed in PyO3 + wheel/sdist verified in clean venv.
+- **C FFI + Go cgo:** `crates/qtala-ffi` (`qtala.h`, opaque zeroize-on-free handles) + `bindings/go` with per-`GOOS`/`GOARCH` `cgo_flags.go`, `build-libs.sh`, and `windows-amd64` static lib.
+- NOT 1.0: no independent external audit yet; never claim "unbreakable" or "fastest".
+
 ## 0.10.1 — 2026-12-27 (security self-audit fixes)
 - **H1 fixed:** `Session::accept()` enforces a process-local bounded replay cache (`16,384` entries, fail-closed on duplicate or full) plus a random 32-bit `nonce_prefix` per `Session`, preventing `(key, nonce)` reuse on replayed handshakes while keeping ~1.0–1.1 µs steady-state speed.
 - **H2 fixed:** `encrypt_authenticated` / `decrypt_authenticated` use a disjoint internal signature domain (`"QTala v1 internal auth-ct signature context"`) so public `sign()` can never be used as an oracle to forge authenticated ciphertext envelopes.

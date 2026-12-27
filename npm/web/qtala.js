@@ -1,5 +1,66 @@
 /* @ts-self-types="./qtala.d.ts" */
 
+/**
+ * Opaque expanded identity signing handle (ML-DSA-87 + Ed25519).
+ * Zeroized on drop.
+ */
+export class IdentityHandle {
+    static __wrap(ptr) {
+        const obj = Object.create(IdentityHandle.prototype);
+        obj.__wbg_ptr = ptr;
+        IdentityHandleFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        IdentityHandleFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_identityhandle_free(ptr, 0);
+    }
+    /**
+     * @param {Uint8Array | number[]} identity_secret
+     * @returns {IdentityHandle}
+     */
+    static from_secret(identity_secret) {
+        const ptr0 = passArray8ToWasm0(identity_secret, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.identityhandle_from_secret(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return IdentityHandle.__wrap(ret[0]);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    get public_bytes() {
+        const ret = wasm.identityhandle_public_bytes(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    sign(message) {
+        const ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.identityhandle_sign(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+}
+if (Symbol.dispose) IdentityHandle.prototype[Symbol.dispose] = IdentityHandle.prototype.free;
+
 export class IdentityKeypair {
     static __wrap(ptr) {
         const obj = Object.create(IdentityKeypair.prototype);
@@ -55,6 +116,63 @@ export class IdentityKeypair {
     }
 }
 if (Symbol.dispose) IdentityKeypair.prototype[Symbol.dispose] = IdentityKeypair.prototype.free;
+
+/**
+ * Opaque cached identity verifying handle (ML-DSA-87 + Ed25519).
+ */
+export class IdentityPublicHandle {
+    static __wrap(ptr) {
+        const obj = Object.create(IdentityPublicHandle.prototype);
+        obj.__wbg_ptr = ptr;
+        IdentityPublicHandleFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        IdentityPublicHandleFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_identitypublichandle_free(ptr, 0);
+    }
+    /**
+     * @param {Uint8Array | number[]} identity_public
+     * @returns {IdentityPublicHandle}
+     */
+    static from_bytes(identity_public) {
+        const ptr0 = passArray8ToWasm0(identity_public, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.identitypublichandle_from_bytes(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return IdentityPublicHandle.__wrap(ret[0]);
+    }
+    /**
+     * @param {Uint8Array | number[]} message
+     * @param {Uint8Array | number[]} signature
+     */
+    verify(message, signature) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(signature, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.identitypublichandle_verify(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+}
+if (Symbol.dispose) IdentityPublicHandle.prototype[Symbol.dispose] = IdentityPublicHandle.prototype.free;
 
 export class InitiatedSession {
     static __wrap(ptr) {
@@ -140,6 +258,219 @@ export class Keypair {
     }
 }
 if (Symbol.dispose) Keypair.prototype[Symbol.dispose] = Keypair.prototype.free;
+
+/**
+ * Opt-in precomputed X25519 ephemeral pool for `lite` ONLY (NOT quantum-safe).
+ * Pool leak loses forward secrecy for pooled messages. Single-use + zeroized.
+ */
+export class LiteEphemeralPool {
+    static __wrap(ptr) {
+        const obj = Object.create(LiteEphemeralPool.prototype);
+        obj.__wbg_ptr = ptr;
+        LiteEphemeralPoolFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LiteEphemeralPoolFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_liteephemeralpool_free(ptr, 0);
+    }
+    /**
+     * @param {PublicKeyHandle} recipient
+     * @param {number} count
+     * @returns {LiteEphemeralPool}
+     */
+    static create(recipient, count) {
+        _assertClass(recipient, PublicKeyHandle);
+        const ret = wasm.liteephemeralpool_create(recipient.__wbg_ptr, count);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return LiteEphemeralPool.__wrap(ret[0]);
+    }
+    /**
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    encrypt(message) {
+        const ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.liteephemeralpool_encrypt(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
+     * @returns {number}
+     */
+    get remaining() {
+        const ret = wasm.liteephemeralpool_remaining(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) LiteEphemeralPool.prototype[Symbol.dispose] = LiteEphemeralPool.prototype.free;
+
+/**
+ * Opaque cached public-key handle (`pk_hash` + parsed KEM keys).
+ * Eliminates repeated 1 MB SHA-512 hashing and 1 MB McEliece copy on encrypt().
+ */
+export class PublicKeyHandle {
+    static __wrap(ptr) {
+        const obj = Object.create(PublicKeyHandle.prototype);
+        obj.__wbg_ptr = ptr;
+        PublicKeyHandleFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PublicKeyHandleFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_publickeyhandle_free(ptr, 0);
+    }
+    /**
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    encrypt(message) {
+        const ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.publickeyhandle_encrypt(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
+     * @param {IdentityHandle} sender
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    encrypt_authenticated(sender, message) {
+        _assertClass(sender, IdentityHandle);
+        const ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.publickeyhandle_encrypt_authenticated(this.__wbg_ptr, sender.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    encrypt_padded(message) {
+        const ptr0 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.publickeyhandle_encrypt_padded(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
+     * @param {Uint8Array | number[]} context
+     * @param {Uint8Array | number[]} message
+     * @returns {Uint8Array}
+     */
+    encrypt_with_context(context, message) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(context, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(message, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.publickeyhandle_encrypt_with_context(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v3;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    fingerprint() {
+        const ret = wasm.publickeyhandle_fingerprint(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {Uint8Array | number[]} public_key
+     * @returns {PublicKeyHandle}
+     */
+    static from_bytes(public_key) {
+        const ptr0 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.publickeyhandle_from_bytes(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return PublicKeyHandle.__wrap(ret[0]);
+    }
+    /**
+     * @returns {string}
+     */
+    get level() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.publickeyhandle_level(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {InitiatedSession}
+     */
+    session_initiate() {
+        const ret = wasm.publickeyhandle_session_initiate(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return InitiatedSession.__wrap(ret[0]);
+    }
+    /**
+     * @param {number} session_suite
+     * @returns {InitiatedSession}
+     */
+    session_initiate_with_suite(session_suite) {
+        const ret = wasm.publickeyhandle_session_initiate_with_suite(this.__wbg_ptr, session_suite);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return InitiatedSession.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) PublicKeyHandle.prototype[Symbol.dispose] = PublicKeyHandle.prototype.free;
 
 /**
  * Opaque secret-key handle. Secret bytes never leave WASM memory
@@ -708,6 +1039,22 @@ export function session_initiate(recipient_public) {
 }
 
 /**
+ * @param {Uint8Array | number[]} recipient_public
+ * @param {number} session_suite
+ * @returns {InitiatedSession}
+ */
+export function session_initiate_with_suite(recipient_public, session_suite) {
+    const val2 = +session_suite;
+    const ptr0 = passArray8ToWasm0(recipient_public, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.session_initiate_with_suite(ptr0, len0, val2);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return InitiatedSession.__wrap(ret[0]);
+}
+
+/**
  * @param {Uint8Array | number[]} identity_secret
  * @param {Uint8Array | number[]} message
  * @returns {Uint8Array}
@@ -949,15 +1296,27 @@ function __wbg_get_imports() {
     };
 }
 
+const IdentityHandleFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_identityhandle_free(ptr, 1));
 const IdentityKeypairFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_identitykeypair_free(ptr, 1));
+const IdentityPublicHandleFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_identitypublichandle_free(ptr, 1));
 const InitiatedSessionFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_initiatedsession_free(ptr, 1));
 const KeypairFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_keypair_free(ptr, 1));
+const LiteEphemeralPoolFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_liteephemeralpool_free(ptr, 1));
+const PublicKeyHandleFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_publickeyhandle_free(ptr, 1));
 const SecretKeyHandleFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_secretkeyhandle_free(ptr, 1));
@@ -969,6 +1328,12 @@ function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();
     wasm.__wbindgen_externrefs.set(idx, obj);
     return idx;
+}
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
 }
 
 function getArrayU8FromWasm0(ptr, len) {

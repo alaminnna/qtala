@@ -18,6 +18,7 @@
       "import": "./bundler/qtala.js",
       "default": "./bundler/qtala.js"
     },
+    "./native": "./loader.js",
     "./web": {
       "types": "./web/qtala.d.ts",
       "import": "./web/qtala.js",
@@ -27,7 +28,15 @@
     "./bundler": "./bundler/qtala.js",
     "./package.json": "./package.json"
   },
-  "files": ["nodejs/", "web/", "bundler/", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
+  "optionalDependencies": {
+    "@qtala/native-linux-x64-gnu": "0.10.2",
+    "@qtala/native-linux-arm64-gnu": "0.10.2",
+    "@qtala/native-darwin-x64": "0.10.2",
+    "@qtala/native-darwin-arm64": "0.10.2",
+    "@qtala/native-win32-x64-msvc": "0.10.2",
+    "@qtala/native-win32-arm64-msvc": "0.10.2"
+  },
+  "files": ["loader.js", "nodejs/", "web/", "bundler/", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
   "scripts": {
     "build": "bash ../scripts/build-npm.sh",
     "prepublishOnly": "bash ../scripts/build-npm.sh"

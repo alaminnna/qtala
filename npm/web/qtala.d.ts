@@ -1,6 +1,19 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Opaque expanded identity signing handle (ML-DSA-87 + Ed25519).
+ * Zeroized on drop.
+ */
+export class IdentityHandle {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    static from_secret(identity_secret: Uint8Array | number[]): IdentityHandle;
+    sign(message: Uint8Array | number[]): Uint8Array;
+    readonly public_bytes: Uint8Array;
+}
+
 export class IdentityKeypair {
     private constructor();
     free(): void;
@@ -9,6 +22,17 @@ export class IdentityKeypair {
     sign(message: Uint8Array | number[]): Uint8Array;
     readonly public: Uint8Array;
     readonly secret: Uint8Array;
+}
+
+/**
+ * Opaque cached identity verifying handle (ML-DSA-87 + Ed25519).
+ */
+export class IdentityPublicHandle {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    static from_bytes(identity_public: Uint8Array | number[]): IdentityPublicHandle;
+    verify(message: Uint8Array | number[], signature: Uint8Array | number[]): void;
 }
 
 export class InitiatedSession {
@@ -29,6 +53,38 @@ export class Keypair {
      * Prefer take_secret_handle(); this copies secret bytes to JS.
      */
     readonly secret: Uint8Array;
+}
+
+/**
+ * Opt-in precomputed X25519 ephemeral pool for `lite` ONLY (NOT quantum-safe).
+ * Pool leak loses forward secrecy for pooled messages. Single-use + zeroized.
+ */
+export class LiteEphemeralPool {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    static create(recipient: PublicKeyHandle, count: number): LiteEphemeralPool;
+    encrypt(message: Uint8Array | number[]): Uint8Array;
+    readonly remaining: number;
+}
+
+/**
+ * Opaque cached public-key handle (`pk_hash` + parsed KEM keys).
+ * Eliminates repeated 1 MB SHA-512 hashing and 1 MB McEliece copy on encrypt().
+ */
+export class PublicKeyHandle {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    encrypt(message: Uint8Array | number[]): Uint8Array;
+    encrypt_authenticated(sender: IdentityHandle, message: Uint8Array | number[]): Uint8Array;
+    encrypt_padded(message: Uint8Array | number[]): Uint8Array;
+    encrypt_with_context(context: Uint8Array | number[], message: Uint8Array | number[]): Uint8Array;
+    fingerprint(): Uint8Array;
+    static from_bytes(public_key: Uint8Array | number[]): PublicKeyHandle;
+    session_initiate(): InitiatedSession;
+    session_initiate_with_suite(session_suite: number): InitiatedSession;
+    readonly level: string;
 }
 
 /**
@@ -105,6 +161,8 @@ export function session_accept(recipient_secret: Uint8Array | number[], handshak
 
 export function session_initiate(recipient_public: Uint8Array | number[]): InitiatedSession;
 
+export function session_initiate_with_suite(recipient_public: Uint8Array | number[], session_suite: number): InitiatedSession;
+
 export function sign(identity_secret: Uint8Array | number[], message: Uint8Array | number[]): Uint8Array;
 
 export function unwrap_secret(wrapped: Uint8Array | number[], passphrase: Uint8Array | number[]): Uint8Array;
@@ -119,9 +177,13 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_identityhandle_free: (a: number, b: number) => void;
     readonly __wbg_identitykeypair_free: (a: number, b: number) => void;
+    readonly __wbg_identitypublichandle_free: (a: number, b: number) => void;
     readonly __wbg_initiatedsession_free: (a: number, b: number) => void;
     readonly __wbg_keypair_free: (a: number, b: number) => void;
+    readonly __wbg_liteephemeralpool_free: (a: number, b: number) => void;
+    readonly __wbg_publickeyhandle_free: (a: number, b: number) => void;
     readonly __wbg_secretkeyhandle_free: (a: number, b: number) => void;
     readonly __wbg_session_free: (a: number, b: number) => void;
     readonly clear_buffer: (a: number, b: number, c: any) => void;
@@ -134,10 +196,15 @@ export interface InitOutput {
     readonly encrypt_with_context: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly fingerprint: (a: number, b: number) => [number, number];
     readonly identity_keypair: () => [number, number, number];
+    readonly identityhandle_from_secret: (a: number, b: number) => [number, number, number];
+    readonly identityhandle_public_bytes: (a: number) => [number, number];
+    readonly identityhandle_sign: (a: number, b: number, c: number) => [number, number, number, number];
     readonly identitykeypair_clear: (a: number) => void;
     readonly identitykeypair_public: (a: number) => [number, number];
     readonly identitykeypair_secret: (a: number) => [number, number];
     readonly identitykeypair_sign: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly identitypublichandle_from_bytes: (a: number, b: number) => [number, number, number];
+    readonly identitypublichandle_verify: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly import_secret_handle: (a: number, b: number) => number;
     readonly initiatedsession_handshake: (a: number) => [number, number];
     readonly initiatedsession_take_session: (a: number) => [number, number, number];
@@ -147,6 +214,18 @@ export interface InitOutput {
     readonly keypair_secret: (a: number) => [number, number];
     readonly keypair_take_secret_handle: (a: number) => number;
     readonly keypair_with_suite: (a: number) => [number, number, number];
+    readonly liteephemeralpool_create: (a: number, b: number) => [number, number, number];
+    readonly liteephemeralpool_encrypt: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly liteephemeralpool_remaining: (a: number) => number;
+    readonly publickeyhandle_encrypt: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly publickeyhandle_encrypt_authenticated: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly publickeyhandle_encrypt_padded: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly publickeyhandle_encrypt_with_context: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly publickeyhandle_fingerprint: (a: number) => [number, number];
+    readonly publickeyhandle_from_bytes: (a: number, b: number) => [number, number, number];
+    readonly publickeyhandle_level: (a: number) => [number, number];
+    readonly publickeyhandle_session_initiate: (a: number) => [number, number, number];
+    readonly publickeyhandle_session_initiate_with_suite: (a: number, b: number) => [number, number, number];
     readonly secretkeyhandle_clear: (a: number) => void;
     readonly secretkeyhandle_decrypt: (a: number, b: number, c: number) => [number, number, number, number];
     readonly secretkeyhandle_decrypt_authenticated: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
@@ -157,6 +236,7 @@ export interface InitOutput {
     readonly session_accept: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly session_epoch: (a: number) => bigint;
     readonly session_initiate: (a: number, b: number) => [number, number, number];
+    readonly session_initiate_with_suite: (a: number, b: number, c: number) => [number, number, number];
     readonly session_recv: (a: number, b: number, c: number) => [number, number, number, number];
     readonly session_recv_rekey_offer: (a: number, b: number, c: number) => [number, number, number, number];
     readonly session_recv_rekey_response: (a: number, b: number, c: number) => [number, number];

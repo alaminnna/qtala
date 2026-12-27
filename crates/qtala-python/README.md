@@ -1,24 +1,25 @@
 <div align="center">
 
-<img src="https://qtala.vercel.app/assets/images/logo-final.png" alt="QTala — periodic-table element tile logo" width="140">
+<img src="https://raw.githubusercontent.com/alaminnna/qtala/main/assets/logo-final.png" alt="QTala — periodic-table element tile logo" width="140">
 
 # QTala
 
 ### Three locks. One message.
 
-Maximum-security triple-hybrid post-quantum encryption for Python (Rust core via PyO3).  
-Built by **Al A Min ([@alaminnna](https://github.com/alaminnna))** · Dhaka, Bangladesh · [alaminnna.ami.bd](https://alaminnna.ami.bd)
+Maximum-security triple-hybrid post-quantum encryption for Python (Rust core via PyO3).
+Built by **Al A Min ([@alaminnna](https://github.com/alaminnna))** · [alaminnna.ami.bd](https://alaminnna.ami.bd)
 
 [![PyPI version](https://img.shields.io/pypi/v/qtala?color=f7d847)](https://pypi.org/project/qtala/)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-141310)](https://github.com/alaminnna/qtala/blob/main/LICENSE-MIT)
 [![GitHub Stars](https://img.shields.io/github/stars/alaminnna/qtala?style=social)](https://github.com/alaminnna/qtala)
 [![Website](https://img.shields.io/badge/website-qtala.vercel.app-e0231a)](https://qtala.vercel.app)
+[![Status: not yet independently audited](https://img.shields.io/badge/status-not%20yet%20independently%20audited-orange)](https://github.com/alaminnna/qtala/blob/main/docs/SECURITY.md)
 
 </div>
 
-> **Audit notice (`v0.10.0`):** QTala has **not** been independently externally audited yet and is not `1.0`.
+> **Audit notice (`v0.10.2`):** QTala has **not** been independently externally audited yet and is not `1.0`.
 > Do not use it for sensitive production data until external review is complete.
-> No honest library claims "unbreakable" or "fastest overall." Breaking default QTala (`max`) must require
+> Never claims "unbreakable" or "fastest". Breaking default QTala (`max`) must require
 > breaking three unrelated mathematical problems at once.
 
 ---
@@ -37,23 +38,21 @@ Requires Python `>=3.8`.
 import qtala
 
 public, secret = qtala.keypair()  # defaults to "max" (Triple Seal)
-ct = qtala.encrypt(public, b"hello")
-pt = qtala.decrypt(secret, ct)
-assert pt == b"hello"
+pkh = qtala.PublicKeyHandle.from_bytes(public)
+skh = qtala.import_secret_handle(secret)
+
+with skh:
+    ct = pkh.encrypt(b"hello")
+    assert skh.decrypt(ct) == b"hello"
 ```
 
-Using an opaque secret-key handle (zeroized automatically on exit):
+## Cached handles & opt-in pool (v0.10.2)
 
-```python
-public, secret = qtala.keypair_handle()
-with secret:
-    ct = qtala.encrypt(public, b"hello")
-    pt = secret.decrypt(ct)
-```
+- `PublicKeyHandle.from_bytes(pub)` — caches SHA-512 `pk_hash` + parsed KEM keys (1 MB McEliece key boxed once).
+- `IdentityHandle.from_secret(id_sec)` / `IdentityPublicHandle.from_bytes(id_pub)` — caches expanded ML-DSA-87 + Ed25519 keys.
+- `LiteEphemeralPool.create(lite_pkh, count)` — **opt-in only** for `lite` (NOT quantum-safe). Single-use, zeroized, capped at 4,096. Pool compromise loses forward secrecy for pooled messages.
 
 ## Difficulty levels
-
-`max` (Triple Seal) is always the default. `encrypt()`, `decrypt()`, and `Session` auto-detect the level from the header.
 
 | Level | Algorithms | Quantum-safe? | Public key | Secret v2 | CT overhead |
 |---|---|---|---:|---:|---:|
@@ -62,51 +61,33 @@ with secret:
 | `balanced` | ML-KEM-1024 + X25519 | Yes (NIST Cat 5) | 1,614 B | 142 B | 1,707 B |
 | **`max` (default)** | **ML-KEM-1024 + X25519 + Classic McEliece 6688128** | **Yes (Cat 5, 3 families)** | **1,046,610 B** | **14,078 B** | **1,919 B** |
 
-```python
-public, secret = qtala.keypair_level("balanced")  # or "compact", "lite", "max"
-```
-
 ## Forward-secret session
 
-One handshake delivers the root secret; subsequent messages ratchet with **62 B overhead**:
-
 ```python
-alice, handshake = qtala.session_initiate(public)
+alice, handshake = pkh.session_initiate(qtala.SESSION_AES_SHA256)  # 0x13 opt-in, 0x11 default
 bob = qtala.session_accept(secret, handshake)
 
-m = alice.send(b"hello session")
-assert bob.recv(m) == b"hello session"
+wire = alice.send(b"hello session")
+assert bob.recv(wire) == b"hello session"
 ```
 
-## Benchmark summary (honest, measured)
+## Benchmarks (honest, measured — Ryzen 7 PRO 3700U, Rust `--release`)
 
-**Native Rust (`v0.10.0`, commit `1496200`, AMD EPYC 9D25):**
-- Normal (1 core): session `send` **0.52 µs median**, sustained **138,813 send+recv pairs/sec**; Balanced encrypt **0.145 ms**; Max decrypt **84.8 ms** (~11.8/sec); tests **32/32**.
-- Tiny server (0.1 CPU, 512 MB RAM cap, peak RSS **8.4 MB**): session **13,195 pairs/sec**; Balanced **~650 handshakes/sec**; Max decrypt **1.2/sec** (rate-limit untrusted decrypt endpoints).
-- Same-machine comparison: raw AES-256-GCM **0.31 µs**, Signal-style unbatched ratchet **3.9 µs**, ML-KEM-1024 decap **19 µs**, QTala batched session **0.52 µs median**.
+- Max enc (`PublicKeyHandle`): **235.05 µs** median (p95 340.50 µs) vs 3,481.65 µs raw (**14.8x**)
+- Balanced enc (`PublicKeyHandle`): **231.65 µs** median (p95 461.80 µs)
+- `verify` (`IdentityPublicHandle`): **277.10 µs** median (p95 470.00 µs) (**2.19x**)
+- Session `0x13` AES+HKDF-SHA256 rt: **1.00 µs** median (p95 1.40 µs)
 
-Full tables & charts: [qtala.vercel.app/benchmark](https://qtala.vercel.app/benchmark)
+Full tables: [docs/BENCHMARKS.md](https://github.com/alaminnna/qtala/blob/main/docs/BENCHMARKS.md)
 
 ## Migrate with AI
 
-Copy-paste one prompt into any AI/IDE to audit existing encryption (password hashing excluded), auto-select the right QTala level, migrate fail-closed, and run tests:
-
 **[qtala.vercel.app/migrate](https://qtala.vercel.app/migrate)** · raw prompt: [qtala.vercel.app/migrate.txt](https://qtala.vercel.app/migrate.txt)
 
-## Honest limits
+## Links
 
-- Not yet independently externally audited (`v0.10.0`, not `1.0`).
-- Default `max` public keys are **~1 MB** (Classic McEliece 6688128); one-shot decrypt is floored at **~84.8 ms** on EPYC 9D25. Use `Session` for high-rate messages.
-- Default `encrypt()` and session handshakes are anonymous — use `encrypt_authenticated()` (ML-DSA-87 + Ed25519) when sender identity matters.
-- `lite` is X25519 only and is **not** quantum-safe.
-
-## Links & Author
-
-- **Website & live demo:** [qtala.vercel.app](https://qtala.vercel.app)
-- **Docs:** [qtala.vercel.app/docs](https://qtala.vercel.app/docs)
+- **Website:** [qtala.vercel.app](https://qtala.vercel.app)
 - **GitHub:** [github.com/alaminnna/qtala](https://github.com/alaminnna/qtala)
 - **npm:** [npmjs.com/package/qtala](https://www.npmjs.com/package/qtala)
-- **Social card:** [qtala.vercel.app/assets/images/social-card.png](https://qtala.vercel.app/assets/images/social-card.png)
-- **Author:** Al A Min (`@alaminnna`) — [alaminnna.ami.bd](https://alaminnna.ami.bd)
 
 License: MIT OR Apache-2.0.
