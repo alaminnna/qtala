@@ -13,6 +13,29 @@ impl SecretKey {
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(PyBytes::new(py, &pt).unbind())
     }
+    fn decrypt_with_context(&self, py: Python<'_>, context: &[u8], ciphertext: &[u8]) -> PyResult<Py<PyBytes>> {
+        let pt = qtala_core::decrypt_with_context(&self.secret, context, ciphertext)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &pt).unbind())
+    }
+    fn decrypt_with_min_level(&self, py: Python<'_>, ciphertext: &[u8], min_level: &str) -> PyResult<Py<PyBytes>> {
+        let lvl = qtala_core::Level::parse(min_level).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let pt = qtala_core::decrypt_with_min_level(&self.secret, ciphertext, lvl)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &pt).unbind())
+    }
+    fn decrypt_authenticated(&self, py: Python<'_>, recipient_public: &[u8],
+        sender_identity_public: &[u8], ciphertext: &[u8]) -> PyResult<Py<PyBytes>> {
+        let pt = qtala_core::decrypt_authenticated(&self.secret, recipient_public, sender_identity_public, ciphertext)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &pt).unbind())
+    }
+    fn session_accept(&self, handshake: &[u8]) -> PyResult<Session> {
+        let s = qtala_core::Session::accept(&self.secret, handshake)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Session { inner: s })
+    }
+    /// DEPRECATED for runtime use: prefer handle methods so secret bytes stay in Rust memory.
     fn export_secret(&self, py: Python<'_>) -> Py<PyBytes> {
         PyBytes::new(py, &self.secret).unbind()
     }

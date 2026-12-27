@@ -1,4 +1,14 @@
 # Changelog
+## 0.10.1 — 2026-12-27 (security self-audit fixes)
+- **H1 fixed:** `Session::accept()` enforces a process-local bounded replay cache (`16,384` entries, fail-closed on duplicate or full) plus a random 32-bit `nonce_prefix` per `Session`, preventing `(key, nonce)` reuse on replayed handshakes while keeping ~1.0–1.1 µs steady-state speed.
+- **H2 fixed:** `encrypt_authenticated` / `decrypt_authenticated` use a disjoint internal signature domain (`"QTala v1 internal auth-ct signature context"`) so public `sign()` can never be used as an oracle to forge authenticated ciphertext envelopes.
+- **H3 fixed:** Leveled `encrypt_leveled` / `decrypt_leveled` now properly thread `FLAG_PADDED` and verify/strip padding via `unpad()`. Added `Level::rank()`, `encrypt_with_min_level()`, and `decrypt_with_min_level()` to reject downgrades fail-closed.
+- **H4 fixed:** CLI `write_file_safe()` creates secret files atomically with `create_new(true)` and Unix mode `0o600` at creation time, rejects symlinks, requires `--force` to overwrite, rejects `in == out`, and zeroizes sensitive buffers on error paths.
+- **H5 fixed:** Expanded `SecretKeyHandle` (WASM) and `SecretKey` (Python) with `decrypt_with_context`, `decrypt_with_min_level`, `decrypt_authenticated`, and `session_accept`; marked `export_secret()` deprecated for runtime use.
+- **H6 mitigated:** Added CI symbol-surface check (`keypair_level`, `session_initiate`, `session_accept`, etc.) in `.github/workflows/release.yml` before npm publish (local WASM rebuild blocked because `wasm-pack`/`bash` are not installed on this Windows host).
+- **New audit fixes:** `MAX_PUBLIC_KEY_LEN` / `MAX_SECRET_KEY_LEN` / `MAX_CIPHERTEXT_LEN` bounds checks in `levels.rs` (N1), constant-time `sender_hash` comparison in `decrypt_authenticated` (N2), explicit zeroization of rekey plaintext/seeds (N3).
+- Regression tests added in `crates/qtala-core/tests/audit_regressions.rs`.
+- NOT 1.0: no independent external audit yet; never claim "unbreakable" or "fastest".
 ## 0.10.0 — 2026-12-27
 - Selectable difficulty levels (`Level::Lite`, `Compact`, `Balanced`, `Max` default):
   - `Lite` (`0x21`/`0x22`): X25519 only, 32 B pubkey — **NOT quantum-safe**

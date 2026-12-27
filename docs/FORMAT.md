@@ -3,9 +3,9 @@
 This document specifies the exact byte layout of every QTala blob:
 recipient public/secret keys, sealed-box ciphertexts, identity keys,
 signatures, authenticated ciphertexts, and session handshake/message
-blobs. It is normative for QTala **v0.9.0** (format version 1): an
+blobs. It is normative for QTala **v0.10.1** (format version 1): an
 implementation that follows it byte-for-byte interoperates with the
-reference implementation in `crates/qtala-core`. QTala 0.9.0 is not
+reference implementation in `crates/qtala-core`. QTala 0.10.1 is not
 1.0 and has not been independently audited — see
 [SECURITY.md](SECURITY.md) and [AUDIT-v1.md](AUDIT-v1.md).
 
@@ -37,7 +37,11 @@ and into the AEAD associated data.
 |---|---|---|---|
 | `0x01` | Sealed box (anonymous sender) | AES-256-GCM | **Default**, implemented |
 | `0x02` | Sealed box (anonymous sender) | ChaCha20-Poly1305 | Implemented |
-| `0x03` | Authenticated sender | AES-256-GCM | Implemented (outer wrapper around a `0x01` inner ciphertext) |
+| `0x03` | Authenticated sender | AES-256-GCM | Implemented (outer wrapper around a `0x01` inner ciphertext; uses disjoint internal domain `"QTala v1 internal auth-ct signature context"` since v0.10.1) |
+| `0x04` | Authenticated sender | ChaCha20-Poly1305 | Implemented (outer wrapper around a `0x02` inner ciphertext; disjoint internal signature domain) |
+| `0x21`/`0x22` | Sealed box — `Lite` | AES-256-GCM / ChaCha20 | X25519 only — **NOT quantum-safe** (supports `FLAG_PADDED` since v0.10.1) |
+| `0x23`/`0x24` | Sealed box — `Compact` | AES-256-GCM / ChaCha20 | ML-KEM-768 + X25519, NIST Cat 3 (supports `FLAG_PADDED` since v0.10.1) |
+| `0x25`/`0x26` | Sealed box — `Balanced` | AES-256-GCM / ChaCha20 | ML-KEM-1024 + X25519, NIST Cat 5 (supports `FLAG_PADDED` since v0.10.1) |
 | `0x04` | Authenticated sender | ChaCha20-Poly1305 | Implemented (outer wrapper around a `0x02` inner ciphertext) |
 | `0x11` | Session message | AES-256-GCM | Implemented; session blobs only, never a keypair suite |
 | `0x12` | Session message | ChaCha20-Poly1305 | Implemented; session blobs only, never a keypair suite |
