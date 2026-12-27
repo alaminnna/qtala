@@ -1,0 +1,25 @@
+[package]
+name = "qtala-napi"
+version = "0.10.2"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Native Node.js (napi-rs) binding for QTala with opaque zeroize-on-drop handles"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+qtala-core = { path = "../qtala-core" }
+napi = { version = "2", default-features = false, features = ["napi4"] }
+napi-derive = "2"
+zeroize = "1"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+
+[workspace]

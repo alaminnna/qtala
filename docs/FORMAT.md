@@ -43,8 +43,10 @@ and into the AEAD associated data.
 | `0x23`/`0x24` | Sealed box — `Compact` | AES-256-GCM / ChaCha20 | ML-KEM-768 + X25519, NIST Cat 3 (supports `FLAG_PADDED` since v0.10.1) |
 | `0x25`/`0x26` | Sealed box — `Balanced` | AES-256-GCM / ChaCha20 | ML-KEM-1024 + X25519, NIST Cat 5 (supports `FLAG_PADDED` since v0.10.1) |
 | `0x04` | Authenticated sender | ChaCha20-Poly1305 | Implemented (outer wrapper around a `0x02` inner ciphertext) |
-| `0x11` | Session message | AES-256-GCM | Implemented; session blobs only, never a keypair suite |
-| `0x12` | Session message | ChaCha20-Poly1305 | Implemented; session blobs only, never a keypair suite |
+| `0x11` | Session message | AES-256-GCM + HKDF-SHA512 ratchet | Implemented (**default**); session blobs only, never a keypair suite |
+| `0x12` | Session message | ChaCha20-Poly1305 + HKDF-SHA512 ratchet | Implemented; session blobs only, never a keypair suite |
+| `0x13` | Session message | AES-256-GCM + HKDF-SHA256 ratchet | Implemented (v0.10.2, opt-in faster ratchet); disjoint domain strings |
+| `0x14` | Session message | ChaCha20-Poly1305 + HKDF-SHA256 ratchet | Implemented (v0.10.2, opt-in faster ratchet); disjoint domain strings |
 | other | — | — | Rejected (`UnsupportedSuite`) |
 
 All implemented suites use the same key exchange, the **QTala Triple
@@ -307,13 +309,24 @@ chain_B     = HKDF-SHA512(ikm = root_secret, salt, info = "QTala v1 session chai
 initiator sends on A, receives on B; acceptor the reverse
 ```
 
-Each message ratchets its direction's chain:
+Each message ratchets its direction's chain. For suites `0x11`/`0x12`
+(default, HKDF-SHA512):
 
 ```
 message_key = HKDF-SHA512(ikm = chain, salt = empty,
                           info = "QTala v1 session message key" || u64_le(counter), 32)
 next_chain  = HKDF-SHA512(ikm = chain, salt = empty,
                           info = "QTala v1 session chain next", 32)
+```
+
+For v0.10.2 opt-in suites `0x13`/`0x14` (HKDF-SHA256, disjoint domain
+strings so keys can never collide across suites):
+
+```
+message_key = HKDF-SHA256(ikm = chain, salt = empty,
+                          info = "QTala v1 sha256 session msg key" || u64_le(counter), 32)
+next_chain  = HKDF-SHA256(ikm = chain, salt = empty,
+                          info = "QTala v1 sha256 session chain", 32)
 ```
 
 The old chain value is zeroized when the chain advances, so past
@@ -348,7 +361,7 @@ is the AEAD associated data:
 |---|---|---|
 | 0 | 8 | Magic: ASCII `QTALAMSG` |
 | 8 | 1 | Version: `0x01` |
-| 9 | 1 | Session suite: `0x11` (AES-256-GCM) or `0x12` (ChaCha20-Poly1305) |
+| 9 | 1 | Session suite: `0x11` (AES/SHA-512), `0x12` (ChaCha/SHA-512), `0x13` (AES/SHA-256), `0x14` (ChaCha/SHA-256) |
 | 10 | 16 | Session ID |
 | 26 | 8 | Counter, u64 little-endian, starting at 0 |
 | 34 | 12 | AEAD nonce (random, internally generated) |

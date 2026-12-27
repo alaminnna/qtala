@@ -1,0 +1,49 @@
+name: Build napi-rs Native Addons
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            pkg: linux-x64-gnu
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            pkg: linux-arm64-gnu
+          - os: macos-14
+            target: aarch64-apple-darwin
+            pkg: darwin-arm64
+          - os: macos-13
+            target: x86_64-apple-darwin
+            pkg: darwin-x64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            pkg: win32-x64-msvc
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            pkg: win32-arm64-msvc
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build native addon
+        working-directory: crates/qtala-napi
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Smoke test native addon (matching host arch)
+        if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-pc-windows-msvc'
+        working-directory: crates/qtala-napi
+        run: |
+          node -e "const fs=require('fs'),p=require('path');const ext=process.platform==='win32'?'.dll':process.platform==='darwin'?'.dylib':'.so';const pre=process.platform==='win32'?'':'lib';const src=p.join('target','${{ matrix.target }}','release',pre+'qtala_napi'+ext);const dst='qtala_napi.${{ matrix.pkg }}.node';fs.copyFileSync(src,dst);const q=require('./index.js');if(q.backend!=='native')throw new Error('expected native backend');const kp=q.binding.keypair('balanced');const pkh=kp.takePublicHandle();const skh=kp.takeSecretHandle();const ct=pkh.encrypt(Buffer.from('ok'));if(skh.decrypt(ct).toString()!=='ok')throw new Error('roundtrip failed');console.log('OK native', '${{ matrix.pkg }}');"

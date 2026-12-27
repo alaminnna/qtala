@@ -1,0 +1,16 @@
+[package]
+name = "qtala-ffi"
+version = "0.10.2"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "C FFI bindings for QTala with opaque zeroize-on-drop handles"
+
+[lib]
+name = "qtala_ffi"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+qtala-core = { path = "../qtala-core" }
+zeroize = "1"
+
+[workspace]

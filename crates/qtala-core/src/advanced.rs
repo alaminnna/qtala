@@ -37,7 +37,7 @@ use ml_dsa::{
 use ml_kem::kem::{Decapsulate, Encapsulate, Kem};
 use ml_kem::KeyExport;
 use ml_kem::{DecapsulationKey1024, EncapsulationKey1024, MlKem1024};
-use sha2::{Digest, Sha512};
+use sha2::{Digest, Sha256, Sha512};
 use x25519_dalek::{EphemeralSecret, PublicKey as XPublic, StaticSecret};
 use zeroize::Zeroize;
 
@@ -122,7 +122,7 @@ pub fn identity_keypair() -> Result<IdentityKeypair> {
     Ok(IdentityKeypair { public, secret })
 }
 
-fn parse_identity_public(buf: &[u8]) -> Result<(&[u8], [u8; 32])> {
+pub(crate) fn parse_identity_public(buf: &[u8]) -> Result<(&[u8], [u8; 32])> {
     if buf.len() > MAX_IDENTITY_PUBLIC_LEN {
         return Err(Error::InvalidFormat);
     }
@@ -135,7 +135,7 @@ fn parse_identity_public(buf: &[u8]) -> Result<(&[u8], [u8; 32])> {
     r.done()?;
     Ok((ml, ed))
 }
-fn parse_identity_secret(buf: &[u8]) -> Result<([u8; 32], [u8; 32])> {
+pub(crate) fn parse_identity_secret(buf: &[u8]) -> Result<([u8; 32], [u8; 32])> {
     if buf.len() > MAX_IDENTITY_SECRET_LEN || buf.len() < 9 || &buf[..8] != b"QTALAIDS" {
         return Err(Error::InvalidFormat);
     }
@@ -195,24 +195,36 @@ pub fn sign(identity_secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
 
 /// Internal signer with an explicit disjoint domain separator so public
 /// `sign()` can never be used as an oracle to forge internal envelopes.
-fn sign_with_domain(identity_secret: &[u8], domain: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn sign_with_domain_expanded(
+    ml_sk: &MlSk<MlDsa87>,
+    ed_sk: &EdSk,
+    domain: &[u8],
+    message: &[u8],
+) -> Result<Vec<u8>> {
     if message.len() > crate::MAX_MESSAGE_LEN {
         return Err(Error::InvalidFormat);
     }
-    let (mut ml_seed, mut ed_seed) = parse_identity_secret(identity_secret)?;
     let digest = sign_digest(domain, message);
-    let ml_sk = MlSk::<MlDsa87>::from_seed(&ml_seed.into());
     let ml_sig = ml_sk.sign(&digest);
-    let ed_sk = EdSk::from_bytes(&ed_seed);
     let ed_sig = ed_sk.sign(&digest);
-    ml_seed.zeroize();
-    ed_seed.zeroize();
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(8 + 1 + 4 + MLDSA_SIG_LEN + ED_SIG_LEN);
     out.extend_from_slice(b"QTALASIG");
     out.push(VERSION);
     put_blob(&mut out, ml_sig.to_bytes().as_ref());
     out.extend_from_slice(&ed_sig.to_bytes());
     Ok(out)
+}
+
+fn sign_with_domain(identity_secret: &[u8], domain: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    if message.len() > crate::MAX_MESSAGE_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let (mut ml_seed, mut ed_seed) = parse_identity_secret(identity_secret)?;
+    let ml_sk = MlSk::<MlDsa87>::from_seed(&ml_seed.into());
+    let ed_sk = EdSk::from_bytes(&ed_seed);
+    ml_seed.zeroize();
+    ed_seed.zeroize();
+    sign_with_domain_expanded(&ml_sk, &ed_sk, domain, message)
 }
 
 fn sign_digest(domain: &[u8], message: &[u8]) -> [u8; 64] {
@@ -233,8 +245,9 @@ pub fn verify(identity_public: &[u8], message: &[u8], signature: &[u8]) -> Resul
     )
 }
 
-fn verify_with_domain(
-    identity_public: &[u8],
+pub(crate) fn verify_with_domain_expanded(
+    ml_vk: &MlVk<MlDsa87>,
+    ed_vk: &EdVk,
     domain: &[u8],
     message: &[u8],
     signature: &[u8],
@@ -242,7 +255,6 @@ fn verify_with_domain(
     if message.len() > crate::MAX_MESSAGE_LEN {
         return Err(Error::InvalidFormat);
     }
-    let (ml_vk_bytes, ed_vk_bytes) = parse_identity_public(identity_public)?;
     let mut r = Rd {
         buf: signature,
         pos: 0,
@@ -254,19 +266,32 @@ fn verify_with_domain(
     let ed_sig_bytes: [u8; 64] = r.take(64)?.try_into().unwrap();
     r.done()?;
     let digest = sign_digest(domain, message);
-    let ml_vk_arr: &ml_dsa::EncodedVerifyingKey<MlDsa87> =
-        ml_vk_bytes.try_into().map_err(|_| Error::InvalidKey)?;
-    let ml_vk = MlVk::<MlDsa87>::decode(ml_vk_arr);
     let ml_sig = MlSig::<MlDsa87>::try_from(ml_sig_bytes).map_err(|_| Error::DecryptionFailed)?;
     ml_vk
         .verify(&digest, &ml_sig)
         .map_err(|_| Error::DecryptionFailed)?;
-    let ed_vk = EdVk::from_bytes(&ed_vk_bytes).map_err(|_| Error::InvalidKey)?;
     // verify_strict rejects small-order / non-canonical points.
     ed_vk
         .verify_strict(&digest, &EdSig::from_bytes(&ed_sig_bytes))
         .map_err(|_| Error::DecryptionFailed)?;
     Ok(())
+}
+
+fn verify_with_domain(
+    identity_public: &[u8],
+    domain: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<()> {
+    if message.len() > crate::MAX_MESSAGE_LEN {
+        return Err(Error::InvalidFormat);
+    }
+    let (ml_vk_bytes, ed_vk_bytes) = parse_identity_public(identity_public)?;
+    let ml_vk_arr: &ml_dsa::EncodedVerifyingKey<MlDsa87> =
+        ml_vk_bytes.try_into().map_err(|_| Error::InvalidKey)?;
+    let ml_vk = MlVk::<MlDsa87>::decode(ml_vk_arr);
+    let ed_vk = EdVk::from_bytes(&ed_vk_bytes).map_err(|_| Error::InvalidKey)?;
+    verify_with_domain_expanded(&ml_vk, &ed_vk, domain, message, signature)
 }
 
 // ---------- authenticated sender (suites 0x03 / 0x04) ----------
@@ -401,15 +426,21 @@ pub fn decrypt_authenticated(
 }
 
 // ---------- session with per-message ratchet ----------
-const SESSION_SUITE_AES: u8 = 0x11;
-const SESSION_SUITE_CHACHA: u8 = 0x12;
+/// Default session suite: AES-256-GCM + HKDF-SHA512 per-message ratchet.
+pub const SESSION_SUITE_AES: u8 = 0x11;
+/// Session suite: ChaCha20-Poly1305 + HKDF-SHA512 per-message ratchet.
+pub const SESSION_SUITE_CHACHA: u8 = 0x12;
+/// Session suite (v0.10.2, opt-in): AES-256-GCM + HKDF-SHA256 per-message ratchet.
+pub const SESSION_SUITE_AES_SHA256: u8 = 0x13;
+/// Session suite (v0.10.2, opt-in): ChaCha20-Poly1305 + HKDF-SHA256 per-message ratchet.
+pub const SESSION_SUITE_CHACHA_SHA256: u8 = 0x14;
 const RATCHET_BATCH: usize = 64;
 const MAX_ACCEPTED_SESSIONS: usize = 16_384;
 
 /// Process-local replay cache for accepted session handshakes (H1).
 /// Prevents a replayed handshake from creating two responder Sessions
 /// with identical `(key, nonce_prefix)` streams.
-fn record_accepted_session(sid: [u8; 16]) -> Result<()> {
+pub(crate) fn record_accepted_session(sid: [u8; 16]) -> Result<()> {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
     static SEEN: OnceLock<Mutex<HashSet<[u8; 16]>>> = OnceLock::new();
@@ -477,7 +508,21 @@ impl Drop for Session {
 }
 
 impl Session {
-    fn from_root(root: &[u8; 32], session_id: [u8; 16], suite: u8, initiator: bool) -> Self {
+    pub(crate) fn is_aes(&self) -> bool {
+        matches!(self.suite, SESSION_SUITE_AES | SESSION_SUITE_AES_SHA256)
+    }
+    pub(crate) fn uses_sha256_ratchet(&self) -> bool {
+        matches!(
+            self.suite,
+            SESSION_SUITE_AES_SHA256 | SESSION_SUITE_CHACHA_SHA256
+        )
+    }
+    pub(crate) fn from_root(
+        root: &[u8; 32],
+        session_id: [u8; 16],
+        suite: u8,
+        initiator: bool,
+    ) -> Self {
         let salt = Sha512::digest(session_id);
         let a = hkdf32(&salt, root, b"QTala v1 session chain A");
         let b = hkdf32(&salt, root, b"QTala v1 session chain B");
@@ -519,6 +564,26 @@ impl Session {
             SUITE_SEALED_CHACHA => SESSION_SUITE_CHACHA,
             _ => return Err(Error::UnsupportedSuite),
         };
+        Self::initiate_with_session_suite(recipient_public, suite)
+    }
+    /// Start a session with an explicit session suite ID:
+    /// - `0x11` (`SESSION_SUITE_AES`): AES-256-GCM + HKDF-SHA512 ratchet (default)
+    /// - `0x12` (`SESSION_SUITE_CHACHA`): ChaCha20-Poly1305 + HKDF-SHA512 ratchet
+    /// - `0x13` (`SESSION_SUITE_AES_SHA256`): AES-256-GCM + HKDF-SHA256 ratchet (faster)
+    /// - `0x14` (`SESSION_SUITE_CHACHA_SHA256`): ChaCha20-Poly1305 + HKDF-SHA256 ratchet
+    pub fn initiate_with_session_suite(
+        recipient_public: &[u8],
+        session_suite: u8,
+    ) -> Result<(Self, Vec<u8>)> {
+        if !matches!(
+            session_suite,
+            SESSION_SUITE_AES
+                | SESSION_SUITE_CHACHA
+                | SESSION_SUITE_AES_SHA256
+                | SESSION_SUITE_CHACHA_SHA256
+        ) {
+            return Err(Error::UnsupportedSuite);
+        }
         let mut root = [0u8; 32];
         os_random(&mut root)?;
         let mut session_id = [0u8; 16];
@@ -526,7 +591,7 @@ impl Session {
         let mut init = Vec::new();
         init.extend_from_slice(b"QTALASES");
         init.push(VERSION);
-        init.push(suite);
+        init.push(session_suite);
         init.extend_from_slice(&session_id);
         init.extend_from_slice(&root);
         let handshake = if recipient_public.len() >= 10
@@ -546,21 +611,25 @@ impl Session {
             )?
         };
         init.zeroize();
-        let session = Self::from_root(&root, session_id, suite, true);
+        let session = Self::from_root(&root, session_id, session_suite, true);
         root.zeroize();
         Ok((session, handshake))
     }
 
-    /// Accept a session handshake with the recipient secret key.
-    pub fn accept(recipient_secret: &[u8], handshake: &[u8]) -> Result<Self> {
-        let mut init = decrypt(recipient_secret, handshake)?;
+    pub(crate) fn parse_and_accept_init(init: &mut [u8]) -> Result<Self> {
         let parsed = (|| -> Result<(u8, [u8; 16], [u8; 32])> {
-            let mut r = Rd { buf: &init, pos: 0 };
+            let mut r = Rd { buf: init, pos: 0 };
             if r.take(8)? != b"QTALASES" || r.take(1)?[0] != VERSION {
                 return Err(Error::InvalidFormat);
             }
             let suite = r.take(1)?[0];
-            if suite != SESSION_SUITE_AES && suite != SESSION_SUITE_CHACHA {
+            if !matches!(
+                suite,
+                SESSION_SUITE_AES
+                    | SESSION_SUITE_CHACHA
+                    | SESSION_SUITE_AES_SHA256
+                    | SESSION_SUITE_CHACHA_SHA256
+            ) {
                 return Err(Error::UnsupportedSuite);
             }
             let sid: [u8; 16] = r.take(16)?.try_into().unwrap();
@@ -576,11 +645,21 @@ impl Session {
         Ok(session)
     }
 
+    /// Accept a session handshake with the recipient secret key.
+    pub fn accept(recipient_secret: &[u8], handshake: &[u8]) -> Result<Self> {
+        let mut init = decrypt(recipient_secret, handshake)?;
+        Self::parse_and_accept_init(&mut init)
+    }
+
     pub fn session_id(&self) -> [u8; 16] {
         self.session_id
     }
 
-    fn ratchet(chain: &mut [u8; 32], counter: u64) -> [u8; 32] {
+    pub fn suite(&self) -> u8 {
+        self.suite
+    }
+
+    fn ratchet_sha512(chain: &mut [u8; 32], counter: u64) -> [u8; 32] {
         // Single HKDF-SHA512 Extract + two Expands (half the SHA-512 work),
         // stack-allocated info buffer (zero heap allocation). Byte-for-byte
         // identical keys to the original two-call derivation.
@@ -599,21 +678,51 @@ impl Session {
         msg_key
     }
 
+    fn ratchet_sha256(chain: &mut [u8; 32], counter: u64) -> [u8; 32] {
+        // Suites 0x13/0x14: single HKDF-SHA256 Extract + two Expands.
+        // Disjoint domain strings prevent cross-suite key equivalence.
+        let mut info = [0u8; 39];
+        info[..31].copy_from_slice(b"QTala v1 sha256 session msg key");
+        info[31..39].copy_from_slice(&counter.to_le_bytes());
+        let hk = Hkdf::<Sha256>::new(Some(&[]), chain);
+        let mut msg_key = [0u8; 32];
+        hk.expand(&info, &mut msg_key)
+            .expect("32-byte HKDF output is valid");
+        let mut next = [0u8; 32];
+        hk.expand(b"QTala v1 sha256 session chain", &mut next)
+            .expect("32-byte HKDF output is valid");
+        chain.zeroize();
+        *chain = next;
+        msg_key
+    }
+
     fn refill_batch(
+        use_sha256: bool,
         chain: &mut [u8; 32],
         base_counter: u64,
         batch: &mut [[u8; 32]; RATCHET_BATCH],
     ) -> usize {
-        for (i, slot) in batch.iter_mut().enumerate() {
-            *slot = Self::ratchet(chain, base_counter.wrapping_add(i as u64));
+        if use_sha256 {
+            for (i, slot) in batch.iter_mut().enumerate() {
+                *slot = Self::ratchet_sha256(chain, base_counter.wrapping_add(i as u64));
+            }
+        } else {
+            for (i, slot) in batch.iter_mut().enumerate() {
+                *slot = Self::ratchet_sha512(chain, base_counter.wrapping_add(i as u64));
+            }
         }
         RATCHET_BATCH
     }
 
     fn next_send_key(&mut self, counter: u64) -> [u8; 32] {
         if self.send_batch_pos >= self.send_batch_len {
-            self.send_batch_len =
-                Self::refill_batch(&mut self.send_chain, counter, &mut self.send_batch);
+            let use_sha256 = self.uses_sha256_ratchet();
+            self.send_batch_len = Self::refill_batch(
+                use_sha256,
+                &mut self.send_chain,
+                counter,
+                &mut self.send_batch,
+            );
             self.send_batch_pos = 0;
         }
         let pos = self.send_batch_pos;
@@ -626,8 +735,13 @@ impl Session {
 
     fn peek_recv_key(&mut self, counter: u64) -> [u8; 32] {
         if self.recv_batch_pos >= self.recv_batch_len {
-            self.recv_batch_len =
-                Self::refill_batch(&mut self.recv_chain, counter, &mut self.recv_batch);
+            let use_sha256 = self.uses_sha256_ratchet();
+            self.recv_batch_len = Self::refill_batch(
+                use_sha256,
+                &mut self.recv_chain,
+                counter,
+                &mut self.recv_batch,
+            );
             self.recv_batch_pos = 0;
         }
         self.recv_batch[self.recv_batch_pos]
@@ -666,13 +780,14 @@ impl Session {
         header[34..46].copy_from_slice(&nonce);
         let (ct_buf, tag_buf) = rest.split_at_mut(message.len());
         ct_buf.copy_from_slice(message);
-        let tag_res = match self.suite {
-            SESSION_SUITE_AES => Aes256Gcm::new(&key.into())
+        let tag_res = if self.is_aes() {
+            Aes256Gcm::new(&key.into())
                 .encrypt_inout_detached((&nonce).into(), header, ct_buf.into())
-                .map(|t| t.into()),
-            _ => ChaCha20Poly1305::new(&key.into())
+                .map(|t| t.into())
+        } else {
+            ChaCha20Poly1305::new(&key.into())
                 .encrypt_inout_detached((&nonce).into(), header, ct_buf.into())
-                .map(|t| t.into()),
+                .map(|t| t.into())
         };
         key.zeroize();
         let tag: [u8; 16] = tag_res.map_err(|_| Error::DecryptionFailed)?;
@@ -728,19 +843,20 @@ impl Session {
         let pt_buf = &mut out[..pt_len];
         pt_buf.copy_from_slice(ct_in);
         let mut key = self.peek_recv_key(counter);
-        let res = match self.suite {
-            SESSION_SUITE_AES => Aes256Gcm::new(&key.into()).decrypt_inout_detached(
+        let res = if self.is_aes() {
+            Aes256Gcm::new(&key.into()).decrypt_inout_detached(
                 (&nonce).into(),
                 aad,
                 pt_buf.into(),
                 (&tag_arr).into(),
-            ),
-            _ => ChaCha20Poly1305::new(&key.into()).decrypt_inout_detached(
+            )
+        } else {
+            ChaCha20Poly1305::new(&key.into()).decrypt_inout_detached(
                 (&nonce).into(),
                 aad,
                 pt_buf.into(),
                 (&tag_arr).into(),
-            ),
+            )
         };
         key.zeroize();
         if res.is_err() {

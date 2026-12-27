@@ -26,6 +26,34 @@ from other people's hardware.
 > they were not relabelled. Sizes are exact, format-determined, and
 > current for v0.9.0.
 
+## v0.10.2 Optimizations Measured (2026-12-27)
+
+Measured on **AMD Ryzen 7 PRO 3700U w/ Radeon Vega Mobile Gfx** (Windows, `rustc 1.97.1`, `Node.js v22.22.0`, `--release`, 32B message). Historical v0.9.0 EPYC 9D25 numbers remain below for reference.
+
+| Benchmark (32B msg) | Before (raw) | After (optimized) | p95 (after) | Speedup / Δ |
+|---|---:|---:|---:|---:|
+| Max enc (`PublicKeyHandle`, no 1MB hash/copy) | 3,481.65 µs | **235.05 µs** | 340.50 µs | **14.8x** |
+| Max auth-enc (both handles) | 14,759.00 µs | **1,498.85 µs** | 2,756.20 µs | **9.85x** |
+| Max dec (`SecretKeyHandle`, math floor) | 71,613.45 µs | 74,963.25 µs | 110,337.10 µs | floor (noise) |
+| Balanced enc (`PublicKeyHandle`) | 300.40 µs | **231.65 µs** | 461.80 µs | **-23%** |
+| Balanced dec (`SecretKeyHandle`) | 187.15 µs | **168.95 µs** | 241.20 µs | **-10%** |
+| Compact enc (`PublicKeyHandle`) | 275.65 µs | **180.95 µs** | 243.70 µs | **-34%** |
+| Compact dec (`SecretKeyHandle`) | 200.20 µs | **155.10 µs** | 251.00 µs | **-23%** |
+| Lite enc (`LiteEphemeralPool`, opt-in) | 172.00 µs | **5.30 µs** | 7.00 µs | **32.5x** |
+| `sign` (`IdentityHandle`, expanded) | 1,451.95 µs | **971.50 µs** | 1,424.90 µs | **-33%** |
+| `verify` (`IdentityPublicHandle`) | 606.05 µs | **277.10 µs** | 470.00 µs | **2.19x (-54%)** |
+| Session `0x11` AES+HKDF-SHA512 rt | — | 1.00 µs | 1.50 µs | baseline |
+| Session `0x13` AES+HKDF-SHA256 rt | — | 1.00 µs | 1.40 µs | opt-in suite |
+
+### Node.js v22.22.0 (`win32-x64`) — `napi-rs` native vs WASM
+
+| Operation (32B msg) | WASM med | Native med | Native p95 | Speedup |
+|---|---:|---:|---:|---:|
+| Balanced enc (handle) | 1,051.4 µs | **337.1 µs** | 424.5 µs | **3.12x** |
+| Balanced dec (handle) | 925.6 µs | **271.8 µs** | 406.4 µs | **3.40x** |
+| Max enc (handle, no 1MB) | — | **420.0 µs** | 602.9 µs | — |
+| Session send+recv (`0x13` vs `0x11`) | 27.1 µs | **13.6 µs** | 27.4 µs | **1.99x** |
+
 ## Environment
 
 | Item | Value |

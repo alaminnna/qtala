@@ -2,7 +2,7 @@
 
 ## Audit status — read this first
 
-**QTala v0.9.0 has not been independently audited, and it is not 1.0.**
+**QTala v0.10.2 has not been independently audited, and it is not 1.0.**
 
 Do **not** use it to protect sensitive production data until it has had
 external review. v0.9.0 is for evaluation, experimentation, integration
@@ -251,13 +251,43 @@ From the internal audit ([AUDIT-v1.md](AUDIT-v1.md)), remaining before
 | Padding opt-in, not default | Decide after user testing; documented either way |
 | Metadata (timing, size class, header key hashes, session ID/counter) | Documented limits above; transport-level protection is out of scope |
 
+## v0.10.2 performance & memory security notes
+
+- **`PublicKeyHandle` (`pk_hash` + parsed KEM cache):** Public keys are
+  immutable and non-secret. Hashing the ~1 MB Max public key and boxing the
+  Classic McEliece public key once at import has zero security cost and
+  eliminates repeated 1 MB SHA-512 hashing and copying on every `encrypt()`.
+- **`SecretKeyHandle` and `IdentityHandle` (expanded-key cache):** Expanded
+  secret material (`DecapsulationKey*`, `StaticSecret`,
+  `classic_mceliece_rust::SecretKey`, `MlSk<MlDsa87>`, `EdSk`) stays in
+  process memory for the lifetime of the handle (larger live secret
+  footprint than storing only the seed). All secret fields are zeroized on
+  drop. Prefer short-lived handles in high-risk environments.
+- **Session ratchet suites `0x13`/`0x14` (HKDF-SHA256, opt-in):** New
+  explicit suite IDs `0x13` (AES-256-GCM + HKDF-SHA256) and `0x14`
+  (ChaCha20-Poly1305 + HKDF-SHA256) use disjoint domain strings from the
+  default `0x11`/`0x12` (HKDF-SHA512) suites. HKDF-SHA256 retains a full
+  256-bit security margin for the symmetric per-message chain while
+  reducing compression cost on non-AVX-512 CPUs. Existing `0x11`/`0x12`
+  sessions remain unchanged and default.
+- **`LiteEphemeralPool` (opt-in only, never default):** Precomputing
+  X25519 ephemeral exchanges for `Level::Lite` (which is itself **not**
+  quantum-safe) introduces a forward-secrecy risk: if the pool memory is
+  compromised before entries are consumed, forward secrecy is lost for all
+  messages encrypted with those leaked entries. Each entry is strictly
+  single-use, zeroized on consume and on drop, capped at
+  `MAX_EPHEMERAL_POOL_SIZE` (4,096), and fails closed on exhaustion.
+- **Native `parallel` feature:** Runs independent KEM/X25519 layers
+  concurrently via `rayon::join` on native targets only. WASM builds use
+  `default-features = false` and remain strictly serial.
+
 ## Supported versions
 
 | Version | Supported |
 |---|---|
-| 0.9.x | ✅ Security fixes |
-| < 0.9 | ❌ (superseded; v0.1 sealed ciphertexts remain decryptable) |
+| 0.10.x | ✅ Security fixes |
+| < 0.10 | ❌ (superseded; v0.1 sealed ciphertexts remain decryptable) |
 
-Pre-1.0, security fixes land in the latest 0.9.x release. Format v1
+Pre-1.0, security fixes land in the latest 0.10.x release. Format v1
 blobs will remain decryptable by future versions; see
 [FORMAT.md](FORMAT.md#versioning-and-crypto-agility).
