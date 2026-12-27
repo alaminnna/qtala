@@ -34,9 +34,66 @@ use ml_dsa::{MlDsa87, VerifyingKey as MlVk};
 use ml_kem::kem::{Decapsulate, Encapsulate, Kem};
 use ml_kem::{DecapsulationKey1024, EncapsulationKey1024, KeyExport, MlKem1024};
 use sha2::{Digest, Sha256, Sha512};
+use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use x25519_dalek::{EphemeralSecret, PublicKey as XPublic, StaticSecret};
 use zeroize::Zeroize;
+
+/// Maximum number of skipped message keys retained for out-of-order delivery.
+/// Bounds memory per session to prevent DoS via forged high counter jumps.
+const MAX_SKIP: u64 = 64;
+
+/// Monotonic timestamp (seconds) that works on both native targets and wasm32.
+/// On wasm32 (no `std::time::Instant`), we track elapsed seconds via JS
+/// `Date.now()` supplied through `qtala-wasm`, or default to 0 (enforced by
+/// `max_messages_before_reauth` and optional explicit clock updates).
+#[derive(Clone, Copy, Debug)]
+struct Clock {
+    #[cfg(not(target_arch = "wasm32"))]
+    instant: Instant,
+    #[cfg(target_arch = "wasm32")]
+    started_secs: u64,
+    #[cfg(target_arch = "wasm32")]
+    now_secs: u64,
+}
+
+impl Clock {
+    fn now() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Self {
+                instant: Instant::now(),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self {
+                started_secs: 0,
+                now_secs: 0,
+            }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn now_at(secs: u64) -> Self {
+        Self {
+            started_secs: secs,
+            now_secs: secs,
+        }
+    }
+
+    fn elapsed_secs(&self) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.instant.elapsed().as_secs()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.now_secs.saturating_sub(self.started_secs)
+        }
+    }
+}
 
 const DOMAIN_HANDSHAKE: &[u8] = b"QTala v2 AuthSession handshake";
 const DOMAIN_FAST_REKEY: &[u8] = b"QTala v2 AuthSession fast rekey";
@@ -106,7 +163,7 @@ pub struct AuthSession {
     epoch: u64,
     policy: RekeyPolicy,
     messages_since_auth: u64,
-    last_auth_at: Instant,
+    last_auth_at: Clock,
     nonce_prefix: [u8; 4],
     transcript_hash: [u8; 64],
     root_key: [u8; 32],
@@ -115,6 +172,9 @@ pub struct AuthSession {
     confirm_key: [u8; 32],
     send_counter: u64,
     recv_counter: u64,
+    /// Skipped per-message keys for out-of-order delivery within `MAX_SKIP`.
+    /// Keyed by `(epoch, counter)`. Wiped on drop, close, and rekey.
+    skipped_keys: BTreeMap<(u64, u64), [u8; 32]>,
     #[allow(dead_code)]
     peer_id_hash: [u8; 64],
     peer_ml_vk: Box<MlVk<MlDsa87>>,
@@ -131,17 +191,50 @@ impl Drop for AuthSession {
 }
 
 impl AuthSession {
+    fn wipe_skipped(&mut self) {
+        let mut map = std::mem::take(&mut self.skipped_keys);
+        for (_, k) in map.iter_mut() {
+            k.zeroize();
+        }
+        map.clear();
+    }
+
     fn wipe_secrets(&mut self) {
         self.root_key.zeroize();
         self.send_chain.zeroize();
         self.recv_chain.zeroize();
         self.confirm_key.zeroize();
+        self.wipe_skipped();
         if let Some(mut s) = self.pending_mlkem_seed.take() {
             s.zeroize();
         }
         if let Some(mut x) = self.pending_x_sk.take() {
             x.zeroize();
         }
+    }
+
+    /// Update the monotonic wall-clock hint on wasm32 targets (no-op on native).
+    pub fn set_clock_secs(&mut self, _now_secs: u64) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.last_auth_at.started_secs == 0 {
+                self.last_auth_at = Clock::now_at(_now_secs);
+            } else {
+                self.last_auth_at.now_secs = _now_secs;
+            }
+        }
+    }
+
+    /// Returns a 64-byte transcript hash binding both identities, session ID, and handshakes.
+    pub fn transcript_hash(&self) -> &[u8; 64] {
+        &self.transcript_hash
+    }
+
+    /// Explicitly close the session and zeroize all secret material.
+    pub fn close(&mut self) {
+        self.closed = true;
+        self.ready = false;
+        self.wipe_secrets();
     }
 
     fn close_fail(&mut self) -> Error {
@@ -156,7 +249,7 @@ impl AuthSession {
             return Err(Error::DecryptionFailed);
         }
         if self.messages_since_auth >= self.policy.max_messages_before_reauth
-            || self.last_auth_at.elapsed().as_secs() >= self.policy.max_age_secs
+            || self.last_auth_at.elapsed_secs() >= self.policy.max_age_secs
         {
             return Err(Error::DecryptionFailed);
         }
@@ -177,7 +270,7 @@ impl AuthSession {
 
     pub fn needs_reauth(&self) -> bool {
         self.messages_since_auth >= self.policy.max_messages_before_reauth
-            || self.last_auth_at.elapsed().as_secs() >= self.policy.max_age_secs
+            || self.last_auth_at.elapsed_secs() >= self.policy.max_age_secs
     }
 
     fn parse_peer_id(
@@ -250,7 +343,7 @@ impl AuthSession {
                 epoch: 0,
                 policy,
                 messages_since_auth: 0,
-                last_auth_at: Instant::now(),
+                last_auth_at: Clock::now(),
                 nonce_prefix,
                 transcript_hash,
                 root_key,
@@ -259,6 +352,7 @@ impl AuthSession {
                 confirm_key,
                 send_counter: 0,
                 recv_counter: 0,
+                skipped_keys: BTreeMap::new(),
                 peer_id_hash,
                 peer_ml_vk,
                 peer_ed_vk,
@@ -354,7 +448,7 @@ impl AuthSession {
                 epoch: 0,
                 policy,
                 messages_since_auth: 0,
-                last_auth_at: Instant::now(),
+                last_auth_at: Clock::now(),
                 nonce_prefix,
                 transcript_hash: h0,
                 root_key,
@@ -363,6 +457,7 @@ impl AuthSession {
                 confirm_key,
                 send_counter: 0,
                 recv_counter: 0,
+                skipped_keys: BTreeMap::new(),
                 peer_id_hash,
                 peer_ml_vk,
                 peer_ed_vk,
@@ -414,7 +509,7 @@ impl AuthSession {
             return Err(self.close_fail());
         }
         self.ready = true;
-        self.last_auth_at = Instant::now();
+        self.last_auth_at = Clock::now();
         self.messages_since_auth = 0;
         Ok(())
     }
@@ -459,9 +554,6 @@ impl AuthSession {
             return Err(Error::DecryptionFailed);
         }
         let counter = u64::from_le_bytes(r.take(8)?.try_into().unwrap());
-        if counter != self.recv_counter {
-            return Err(Error::DecryptionFailed);
-        }
         let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
         let hdr_len = r.pos;
         let (aad, body) = wire.split_at(hdr_len);
@@ -469,11 +561,55 @@ impl AuthSession {
             return Err(Error::InvalidFormat);
         }
         let pt_len = body.len() - 16;
-        let mut pt = body[..pt_len].to_vec();
         let tag: [u8; 16] = body[pt_len..].try_into().unwrap();
 
+        // Out-of-order path: look up a previously skipped key for this exact (epoch, counter).
+        if counter < self.recv_counter {
+            let map_key = (self.epoch, counter);
+            let Some(mut key) = self.skipped_keys.get(&map_key).copied() else {
+                // Already consumed or older than the window -> replay / stale message rejected.
+                return Err(Error::DecryptionFailed);
+            };
+            let mut pt = body[..pt_len].to_vec();
+            let res = Aes256Gcm::new(&key.into()).decrypt_inout_detached(
+                (&nonce).into(),
+                aad,
+                pt.as_mut_slice().into(),
+                (&tag).into(),
+            );
+            key.zeroize();
+            if res.is_err() {
+                pt.zeroize();
+                // Do NOT remove the skipped key on a forged/tampered packet so a genuine
+                // delayed message with the same counter can still authenticate later.
+                return Err(Error::DecryptionFailed);
+            }
+            if let Some(mut old) = self.skipped_keys.remove(&map_key) {
+                old.zeroize();
+            }
+            self.messages_since_auth += 1;
+            return Ok(pt);
+        }
+
+        // Reject excessively far-future counters to prevent memory exhaustion.
+        let skip = counter - self.recv_counter;
+        if skip > MAX_SKIP {
+            return Err(Error::DecryptionFailed);
+        }
+        if self.skipped_keys.len() as u64 + skip > MAX_SKIP {
+            return Err(Error::DecryptionFailed);
+        }
+
+        // Advance a candidate chain WITHOUT mutating live state until AEAD tag passes.
         let mut next_chain = self.recv_chain;
+        let mut newly_skipped: Vec<((u64, u64), [u8; 32])> = Vec::with_capacity(skip as usize);
+        for c in self.recv_counter..counter {
+            let sk = ratchet_step(&mut next_chain, c);
+            newly_skipped.push(((self.epoch, c), sk));
+        }
         let mut key = ratchet_step(&mut next_chain, counter);
+
+        let mut pt = body[..pt_len].to_vec();
         let res = Aes256Gcm::new(&key.into()).decrypt_inout_detached(
             (&nonce).into(),
             aad,
@@ -484,10 +620,17 @@ impl AuthSession {
         if res.is_err() {
             pt.zeroize();
             next_chain.zeroize();
+            for (_, mut sk) in newly_skipped {
+                sk.zeroize();
+            }
             return Err(Error::DecryptionFailed);
         }
+
         self.recv_chain.zeroize();
         self.recv_chain = next_chain;
+        for (mk, sk) in newly_skipped {
+            self.skipped_keys.insert(mk, sk);
+        }
         self.recv_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
         self.messages_since_auth += 1;
         Ok(pt)
@@ -534,6 +677,9 @@ impl AuthSession {
         self.confirm_key.zeroize();
         self.confirm_key = confirm_key;
         self.epoch += 1;
+        self.send_counter = 0;
+        self.recv_counter = 0;
+        self.wipe_skipped();
         mac
     }
 
@@ -667,6 +813,9 @@ impl AuthSession {
         self.confirm_key.zeroize();
         self.confirm_key = confirm_key;
         self.epoch += 1;
+        self.send_counter = 0;
+        self.recv_counter = 0;
+        self.wipe_skipped();
         seed.zeroize();
         x_sk_b.zeroize();
         self.pending_mlkem_seed = None;
@@ -798,8 +947,11 @@ impl AuthSession {
         self.confirm_key.zeroize();
         self.confirm_key = confirm_key;
         self.epoch += 1;
+        self.send_counter = 0;
+        self.recv_counter = 0;
+        self.wipe_skipped();
         self.messages_since_auth = 0;
-        self.last_auth_at = Instant::now();
+        self.last_auth_at = Clock::now();
         self.ready = true;
 
         let mut resp = Vec::with_capacity(8 + 1 + 4 + MLKEM_CT_LEN + 32 + 32 + 4 + resp_sig.len());
@@ -897,8 +1049,11 @@ impl AuthSession {
         self.confirm_key.zeroize();
         self.confirm_key = confirm_key;
         self.epoch += 1;
+        self.send_counter = 0;
+        self.recv_counter = 0;
+        self.wipe_skipped();
         self.messages_since_auth = 0;
-        self.last_auth_at = Instant::now();
+        self.last_auth_at = Clock::now();
         self.ready = true;
         seed.zeroize();
         x_sk_b.zeroize();

@@ -27,6 +27,8 @@ browser, and bundler builds), Python, and a CLI.
 
 </div>
 
+> **First live integration (evaluation):** [Kotha](https://github.com/alaminnna/kotha) — anonymous 1-on-1 browser chat using QTala v0.11.0 `AuthSession` (Balanced · NIST Cat 5) via `qtala-wasm` with ephemeral identities, bounded out-of-order receive window, periodic full re-handshake, and ciphertext-only relay.
+
 > **⚠️ Audit status — read this first.**
 > QTala v0.11.0 has **not** been independently audited, and it is **not
 > 1.0**. An internal self-review exists ([docs/AUDIT-v1.md](docs/AUDIT-v1.md)),

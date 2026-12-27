@@ -30,6 +30,31 @@ impl SecretKeyHandle {
             .map_err(|e| JsError::new(&e.to_string()))?;
         Ok(Session { inner: s })
     }
+    pub fn auth_session_accept(
+        &self,
+        local_id: &IdentityHandle,
+        expected_peer_id_public: &[u8],
+        init_wire: &[u8],
+        max_messages_before_reauth: u64,
+        max_age_secs: u64,
+    ) -> Result<AcceptedAuthSession, JsError> {
+        let policy = qtala_core::RekeyPolicy {
+            max_messages_before_reauth,
+            max_age_secs,
+        };
+        let (s, accept_wire) = qtala_core::AuthSession::accept(
+            &self.secret,
+            &local_id.inner,
+            expected_peer_id_public,
+            init_wire,
+            policy,
+        )
+        .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(AcceptedAuthSession {
+            session: Some(AuthSession { inner: s }),
+            accept_wire,
+        })
+    }
     /// DEPRECATED for runtime use: prefer handle methods so secret bytes stay in WASM memory.
     pub fn export_secret(&self) -> Vec<u8> { self.secret.clone() }
     pub fn clear(&mut self) { self.secret.zeroize(); }
@@ -359,4 +384,181 @@ pub fn session_initiate_with_suite(
 #[wasm_bindgen]
 pub fn upgrade_secret_blob(secret: &[u8]) -> Result<Vec<u8>, JsError> {
     qtala_core::upgrade_secret_blob(secret).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Mutually identity-authenticated forward-secret session (ML-DSA-87 + Ed25519
+/// handshake, per-message HKDF ratchet, bounded out-of-order window, fast
+/// DH/KEM rekey, and mandatory periodic full re-handshake).
+#[wasm_bindgen]
+pub struct AuthSession {
+    inner: qtala_core::AuthSession,
+}
+
+#[wasm_bindgen]
+impl AuthSession {
+    pub fn finish_accept(&mut self, accept_wire: &[u8]) -> Result<(), JsError> {
+        self.inner
+            .finish_accept(accept_wire)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn send(&mut self, plaintext: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .send(plaintext)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv(&mut self, wire: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .recv(wire)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn fast_rekey_offer(&mut self) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .fast_rekey_offer()
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_fast_rekey_offer(&mut self, offer: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .recv_fast_rekey_offer(offer)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_fast_rekey_response(&mut self, offer: &[u8], resp: &[u8]) -> Result<(), JsError> {
+        self.inner
+            .recv_fast_rekey_response(offer, resp)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn full_rehandshake_offer(&mut self, local_id: &IdentityHandle) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .full_rehandshake_offer(&local_id.inner)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_full_rehandshake_offer(
+        &mut self,
+        local_id: &IdentityHandle,
+        offer: &[u8],
+    ) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .recv_full_rehandshake_offer(&local_id.inner, offer)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn recv_full_rehandshake_response(&mut self, resp: &[u8]) -> Result<(), JsError> {
+        self.inner
+            .recv_full_rehandshake_response(resp)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    #[wasm_bindgen(getter)]
+    pub fn epoch(&self) -> u64 {
+        self.inner.epoch()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn is_ready(&self) -> bool {
+        self.inner.is_ready()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn needs_reauth(&self) -> bool {
+        self.inner.needs_reauth()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn transcript_hash(&self) -> Vec<u8> {
+        self.inner.transcript_hash().to_vec()
+    }
+    pub fn set_clock_secs(&mut self, now_secs: u64) {
+        self.inner.set_clock_secs(now_secs);
+    }
+    pub fn close(&mut self) {
+        self.inner.close();
+    }
+}
+
+#[wasm_bindgen]
+pub struct InitiatedAuthSession {
+    session: Option<AuthSession>,
+    handshake: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl InitiatedAuthSession {
+    #[wasm_bindgen(getter)]
+    pub fn handshake(&self) -> Vec<u8> {
+        self.handshake.clone()
+    }
+    pub fn take_session(&mut self) -> Result<AuthSession, JsError> {
+        self.session
+            .take()
+            .ok_or_else(|| JsError::new("auth session already taken"))
+    }
+}
+
+#[wasm_bindgen]
+pub struct AcceptedAuthSession {
+    session: Option<AuthSession>,
+    accept_wire: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl AcceptedAuthSession {
+    #[wasm_bindgen(getter)]
+    pub fn accept_wire(&self) -> Vec<u8> {
+        self.accept_wire.clone()
+    }
+    pub fn take_session(&mut self) -> Result<AuthSession, JsError> {
+        self.session
+            .take()
+            .ok_or_else(|| JsError::new("auth session already taken"))
+    }
+}
+
+#[wasm_bindgen]
+pub fn auth_session_initiate(
+    recipient_public: &[u8],
+    local_id: &IdentityHandle,
+    expected_peer_id_public: &[u8],
+    max_messages_before_reauth: u64,
+    max_age_secs: u64,
+) -> Result<InitiatedAuthSession, JsError> {
+    let policy = qtala_core::RekeyPolicy {
+        max_messages_before_reauth,
+        max_age_secs,
+    };
+    let (s, handshake) = qtala_core::AuthSession::initiate(
+        recipient_public,
+        &local_id.inner,
+        expected_peer_id_public,
+        policy,
+    )
+    .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(InitiatedAuthSession {
+        session: Some(AuthSession { inner: s }),
+        handshake,
+    })
+}
+
+#[wasm_bindgen]
+pub fn auth_session_accept(
+    recipient_secret: &[u8],
+    local_id: &IdentityHandle,
+    expected_peer_id_public: &[u8],
+    init_wire: &[u8],
+    max_messages_before_reauth: u64,
+    max_age_secs: u64,
+) -> Result<AcceptedAuthSession, JsError> {
+    let policy = qtala_core::RekeyPolicy {
+        max_messages_before_reauth,
+        max_age_secs,
+    };
+    let (s, accept_wire) = qtala_core::AuthSession::accept(
+        recipient_secret,
+        &local_id.inner,
+        expected_peer_id_public,
+        init_wire,
+        policy,
+    )
+    .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(AcceptedAuthSession {
+        session: Some(AuthSession { inner: s }),
+        accept_wire,
+    })
 }
