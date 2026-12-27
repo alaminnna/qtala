@@ -1,11 +1,11 @@
-You are migrating this codebase's encryption to QTala v0.10.0
+You are migrating this codebase's encryption to QTala v0.11.0
 (post-quantum encryption with selectable difficulty levels — default is MAX:
 ML-KEM-1024 + X25519 + Classic McEliece 6688128, HKDF-SHA512 combiner,
 AES-256-GCM or ChaCha20-Poly1305 AEAD).
 
 Package coordinates:
-- JavaScript / TypeScript: npm install qtala  (version 0.10.0; browser uses `qtala/web` + `await init()`)
-- Python: pip install qtala                   (version 0.10.0)
+- JavaScript / TypeScript: npm install qtala  (version 0.11.0; browser uses `qtala/web` + `await init()`)
+- Python: pip install qtala                   (version 0.11.0)
 - Rust: qtala = "0.10"
 
 Docs: https://qtala.vercel.app/docs.html
@@ -15,7 +15,7 @@ Repo: https://github.com/alaminnna/qtala
 STRICT RULES:
 - Never claim QTala is "unbreakable" or "fastest".
 - Default security level is ALWAYS `max` unless a clear constraint justifies another level.
-- v0.10.0 has NOT been independently externally audited yet — warn the owner plainly.
+- v0.11.0 has NOT been independently externally audited yet — warn the owner plainly.
 - Never log, print, commit, or hardcode secret keys, seeds, or passphrases.
 - DO NOT touch password hashing (bcrypt, scrypt, Argon2, PBKDF2). Leave it unchanged.
 
@@ -67,5 +67,5 @@ TASKS — DO THESE IN ORDER:
      * `max` pubkeys are ~1 MB; one-shot decrypt ~87–154 ms depending on CPU
      * `lite` is NOT quantum-safe
      * Use Session mode for high-rate messaging
-     * v0.10.0 is NOT yet independently externally audited
+     * v0.11.0 is NOT yet independently externally audited
      * Never claim "unbreakable"

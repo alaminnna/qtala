@@ -304,7 +304,7 @@ xychart-beta
         <ul style="margin: 8px 0 0; padding-left: 20px;">
           <li><strong>Max decrypt floor = Classic McEliece 6688128 decapsulation</strong> (84.8 ms on AMD EPYC 9D25; 1.2/sec under a 0.1 CPU cap — rate-limit untrusted decrypt endpoints and run Max decrypt for handshakes, not tight message loops).</li>
           <li><strong>Median vs sustained:</strong> QTala&rsquo;s 64-key batch refills HKDF-SHA512 every 64th message, so sustained throughput (<strong>138,813 send+recv pairs/sec</strong> on 1 core, <strong>13,195 pairs/sec</strong> on 0.1 CPU) is always shown alongside median latency (<strong>0.52 µs</strong>).</li>
-          <li><strong>No independent external audit yet</strong> (<code>v0.10.0</code>, not <code>1.0</code>). Never claim &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;</li>
+          <li><strong>No independent external audit yet</strong> (<code>v0.11.0</code>, not <code>1.0</code>; OTF application #24988 under review). Never claim &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;</li>
         </ul>
       </div>
     </div>

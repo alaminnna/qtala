@@ -26,7 +26,36 @@ from other people's hardware.
 > they were not relabelled. Sizes are exact, format-determined, and
 > current for v0.9.0.
 
-## v0.10.2 Optimizations Measured (2026-12-27)
+## v0.11.0 Verified Results (2026-12-28)
+
+Verified by **Muse independent clone on AMD EPYC** (commit **`5b41a62`**, `47/47` tests passed, `clippy -D warnings` clean). Historical v0.10.2 / v0.9.0 sections remain below for reference.
+
+### Normal (1 core, median ms)
+
+| Operation | Median (ms) | Notes |
+|---|---:|---|
+| Max encrypt (`PublicKeyHandle`) | **0.208 ms** | Cached `pk_hash` + boxed McEliece key |
+| Max decrypt (Triple Seal) | 85.7 ms | McEliece 6688128 decapsulation floor |
+| Balanced encrypt (`PublicKeyHandle`) | 0.140 ms | ML-KEM-1024 + X25519 (NIST Cat 5) |
+| Lite pool encrypt (`LiteEphemeralPool`) | 0.0047 ms | Opt-in only; NOT quantum-safe |
+| `sign` (`IdentityHandle`) | 0.564 ms | Expanded ML-DSA-87 + Ed25519 |
+| `verify` (`IdentityPublicHandle`) | 0.198 ms | Cached verifying keys |
+| Session `send+recv` pair | **0.00104 ms** | 1.04 µs pair, batched ratchet |
+
+### Constrained (0.1 CPU · 512 MB RAM · peak RSS 7.6 MB)
+
+| Operation | Median (ms) | Notes |
+|---|---:|---|
+| `lite` encrypt / decrypt | 0.102 / 0.076 ms | X25519 only — NOT quantum-safe |
+| `balanced` encrypt / decrypt | 0.160 / 0.144 ms | ML-KEM-1024 + X25519 |
+| `max` encrypt (raw) | 2.989 ms | Triple Seal |
+| `max` decrypt (Triple Seal) | 804.7 ms | Rate-limit untrusted decrypt endpoints |
+| `max` keygen | 13,940 ms | Pre-generate ahead of need |
+| Peak RSS | **7.6 MB** | Inside 512 MB RAM cap |
+
+*OTF Security Lab application #24988 submitted 2026-12-28 (under review). Not yet independently audited; not `1.0`.*
+
+## v0.10.2 Optimizations Measured (2026-12-27, historical)
 
 Measured on **AMD Ryzen 7 PRO 3700U w/ Radeon Vega Mobile Gfx** (Windows, `rustc 1.97.1`, `Node.js v22.22.0`, `--release`, 32B message). Historical v0.9.0 EPYC 9D25 numbers remain below for reference.
 

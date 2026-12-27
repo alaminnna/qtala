@@ -3,11 +3,13 @@
 This document specifies the exact byte layout of every QTala blob:
 recipient public/secret keys, sealed-box ciphertexts, identity keys,
 signatures, authenticated ciphertexts, and session handshake/message
-blobs. It is normative for QTala **v0.10.1** (format version 1): an
-implementation that follows it byte-for-byte interoperates with the
-reference implementation in `crates/qtala-core`. QTala 0.10.1 is not
-1.0 and has not been independently audited — see
-[SECURITY.md](SECURITY.md) and [AUDIT-v1.md](AUDIT-v1.md).
+blobs. It is normative for QTala **v0.11.0** (format version 1 + v0.11.0
+additions below): an implementation that follows it byte-for-byte
+interoperates with the reference implementation in `crates/qtala-core`.
+QTala 0.11.0 is a maximum-security design, not 1.0, and has not been
+independently audited (OTF Security Lab application #24988 submitted
+2026-12-28, under review) — see [SECURITY.md](SECURITY.md) and
+[AUDIT-v1.md](AUDIT-v1.md).
 
 **Stability promise:** format version 1 blobs will remain readable by
 future QTala versions. New algorithms arrive as new suite IDs or a new
@@ -600,5 +602,7 @@ Uses disjoint domains `"QTala v2 AuthSession handshake"`, `"QTala v2 AuthSession
 - `QTALAAHS` (v2): initiator signed offer (wrapped `QTALAAI1` init payload + hybrid ML-DSA-87/Ed25519 signature over `H0`).
 - `QTALAAAC` (v2): responder HMAC-SHA256 key confirmation MAC + hybrid signature.
 - `QTALAAMG` (v2, suite `0x31`): session message (46B header AAD + AES-256-GCM + 16B tag).
-- `QTALAFRO` / `QTALAFRR` (v2): fast ephemeral X25519 + ML-KEM-1024 rekey with confirmation MAC.
-- `QTALARA1` / `QTALARA2` (v2): full identity-authenticated re-handshake enforced by `RekeyPolicy`.
+- `QTALAFRO` / `QTALAFRR` (v2): fast ephemeral X25519 + ML-KEM-1024 rekey with confirmation MAC (**no identity signature** — trades signature cost for periodic re-auth).
+- `QTALARA1` / `QTALARA2` (v2): full identity-authenticated re-handshake enforced by `RekeyPolicy { max_messages_before_reauth, max_age_secs }`.
+
+**Security boundary:** Fast rekey mixes fresh ephemeral X25519 + ML-KEM-1024 secrets with `old_root` and the running transcript hash, confirmed via constant-time HMAC-SHA256 MAC **before** switching keys, but does not re-verify identity signatures. Periodic full identity re-handshake (`QTALARA1`/`QTALARA2`) is therefore mandatory to heal from leaked state against an active MITM; the receiver enforces the message/age deadline fail-closed, and any signature or confirmation MAC failure permanently closes the session and zeroizes all secret material.

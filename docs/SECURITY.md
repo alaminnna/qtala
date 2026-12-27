@@ -253,6 +253,10 @@ From the internal audit ([AUDIT-v1.md](AUDIT-v1.md)), remaining before
 
 ## v0.11.0 security hardening notes
 
+- **Audit status:** OTF Security Lab application **#24988** submitted
+  2026-12-28 (under review — **not** an approval or completed audit).
+  QTala remains a maximum-security design, **not yet independently audited**,
+  and not `1.0`.
 - **`AuthSession` (mutual identity auth + active-MITM recovery):** Uses
   disjoint domains for initial handshake (`"QTala v2 AuthSession handshake"`),
   fast rekey (`"QTala v2 AuthSession fast rekey"`), and full re-handshake
@@ -311,9 +315,9 @@ From the internal audit ([AUDIT-v1.md](AUDIT-v1.md)), remaining before
 
 | Version | Supported |
 |---|---|
-| 0.10.x | ✅ Security fixes |
-| < 0.10 | ❌ (superseded; v0.1 sealed ciphertexts remain decryptable) |
+| 0.11.x | ✅ Security fixes |
+| < 0.11 | ❌ (superseded; v1 sealed ciphertexts remain decryptable) |
 
-Pre-1.0, security fixes land in the latest 0.10.x release. Format v1
+Pre-1.0, security fixes land in the latest 0.11.x release. Format v1
 blobs will remain decryptable by future versions; see
 [FORMAT.md](FORMAT.md#versioning-and-crypto-agility).
