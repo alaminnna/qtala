@@ -37,10 +37,10 @@ pub const SUITE_COMPACT_CHACHA: u8 = 0x24;
 pub const SUITE_BALANCED_AES: u8 = 0x25;
 pub const SUITE_BALANCED_CHACHA: u8 = 0x26;
 
-const MLKEM768_EK_LEN: usize = 1184;
-const MLKEM768_CT_LEN: usize = 1088;
-const MLKEM1024_EK_LEN: usize = 1568;
-const MLKEM1024_CT_LEN: usize = 1568;
+pub(crate) const MLKEM768_EK_LEN: usize = 1184;
+pub(crate) const MLKEM768_CT_LEN: usize = 1088;
+pub(crate) const MLKEM1024_EK_LEN: usize = 1568;
+pub(crate) const MLKEM1024_CT_LEN: usize = 1568;
 const MLKEM_SEED_LEN: usize = 64;
 
 const VERSION: u8 = 1;
@@ -210,7 +210,7 @@ pub fn detect_level(blob: &[u8]) -> Result<Level> {
     Ok(level)
 }
 
-fn derive_level_key(
+pub(crate) fn derive_level_key(
     suite: u8,
     pk_hash: &[u8],
     kem_ct: &[u8],
@@ -245,7 +245,7 @@ fn derive_level_key(
     key
 }
 
-fn aead_encrypt(
+pub(crate) fn aead_encrypt(
     use_chacha: bool,
     key: &[u8; 32],
     nonce: &[u8; 12],
@@ -265,7 +265,7 @@ fn aead_encrypt(
     }
 }
 
-fn aead_decrypt(
+pub(crate) fn aead_decrypt(
     use_chacha: bool,
     key: &[u8; 32],
     nonce: &[u8; 12],
@@ -311,10 +311,16 @@ pub(crate) fn encrypt_leveled(
         return Err(Error::UnsupportedSuite);
     }
 
-    let (kem_ct, ss_kem_vec, x_pk): (Vec<u8>, Vec<u8>, [u8; 32]) = match level {
+    let (kem_ct, ss_kem_vec, x_pk, ss_x): (Vec<u8>, Vec<u8>, [u8; 32], _) = match level {
         Level::Lite => {
             let x: [u8; 32] = r.take(32)?.try_into().unwrap();
-            (Vec::new(), Vec::new(), x)
+            let eph = EphemeralSecret::random();
+            let eph_pk = XPublic::from(&eph);
+            let ss_x = eph.diffie_hellman(&XPublic::from(x));
+            if !ss_x.was_contributory() {
+                return Err(Error::InvalidKey);
+            }
+            (Vec::new(), Vec::new(), *eph_pk.as_bytes(), ss_x)
         }
         Level::Compact => {
             let ek_bytes = r.blob_exact(MLKEM768_EK_LEN)?;
@@ -322,8 +328,24 @@ pub(crate) fn encrypt_leveled(
             let ek_arr: &ml_kem::Key<EncapsulationKey768> =
                 ek_bytes.try_into().map_err(|_| Error::InvalidKey)?;
             let ek = EncapsulationKey768::new(ek_arr).map_err(|_| Error::InvalidKey)?;
-            let (ct, ss) = ek.encapsulate();
-            (ct.as_slice().to_vec(), ss.as_slice().to_vec(), x)
+            let kem_fn = || ek.encapsulate();
+            let x_fn = || -> Result<_> {
+                let eph = EphemeralSecret::random();
+                let eph_pk = XPublic::from(&eph);
+                let ss_x = eph.diffie_hellman(&XPublic::from(x));
+                if !ss_x.was_contributory() {
+                    return Err(Error::InvalidKey);
+                }
+                Ok((*eph_pk.as_bytes(), ss_x))
+            };
+            let ((ct, ss), x_res) = (kem_fn(), x_fn());
+            let (eph_pk_bytes, ss_x) = x_res?;
+            (
+                ct.as_slice().to_vec(),
+                ss.as_slice().to_vec(),
+                eph_pk_bytes,
+                ss_x,
+            )
         }
         Level::Balanced => {
             let ek_bytes = r.blob_exact(MLKEM1024_EK_LEN)?;
@@ -331,20 +353,32 @@ pub(crate) fn encrypt_leveled(
             let ek_arr: &ml_kem::Key<EncapsulationKey1024> =
                 ek_bytes.try_into().map_err(|_| Error::InvalidKey)?;
             let ek = EncapsulationKey1024::new(ek_arr).map_err(|_| Error::InvalidKey)?;
-            let (ct, ss) = ek.encapsulate();
-            (ct.as_slice().to_vec(), ss.as_slice().to_vec(), x)
+            let kem_fn = || ek.encapsulate();
+            let x_fn = || -> Result<_> {
+                let eph = EphemeralSecret::random();
+                let eph_pk = XPublic::from(&eph);
+                let ss_x = eph.diffie_hellman(&XPublic::from(x));
+                if !ss_x.was_contributory() {
+                    return Err(Error::InvalidKey);
+                }
+                Ok((*eph_pk.as_bytes(), ss_x))
+            };
+            #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+            let ((ct, ss), x_res) = rayon::join(kem_fn, x_fn);
+            #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+            let ((ct, ss), x_res) = (kem_fn(), x_fn());
+            let (eph_pk_bytes, ss_x) = x_res?;
+            (
+                ct.as_slice().to_vec(),
+                ss.as_slice().to_vec(),
+                eph_pk_bytes,
+                ss_x,
+            )
         }
         Level::Max => unreachable!(),
     };
     if r.pos != public.len() {
         return Err(Error::InvalidFormat);
-    }
-
-    let eph = EphemeralSecret::random();
-    let eph_pk = XPublic::from(&eph);
-    let ss_x = eph.diffie_hellman(&XPublic::from(x_pk));
-    if !ss_x.was_contributory() {
-        return Err(Error::InvalidKey);
     }
 
     let pk_hash = Sha512::digest(public);
@@ -360,14 +394,14 @@ pub(crate) fn encrypt_leveled(
     if !kem_ct.is_empty() {
         put_blob(&mut out, &kem_ct);
     }
-    out.extend_from_slice(eph_pk.as_bytes());
+    out.extend_from_slice(&x_pk);
     out.extend_from_slice(&nonce);
 
     let mut key = derive_level_key(
         suite,
         &pk_hash,
         &kem_ct,
-        eph_pk.as_bytes(),
+        &x_pk,
         context,
         &ss_kem_vec,
         ss_x.as_bytes(),
@@ -433,42 +467,76 @@ pub(crate) fn decrypt_leveled(
         return Err(Error::InvalidFormat);
     }
     let pk_hash = cr.take(64)?;
-    let (kem_ct, ss_kem_vec): (&[u8], Vec<u8>) = match level {
-        Level::Lite => (&[], Vec::new()),
+    let (kem_ct, ss_kem_vec, eph_pk, nonce, header_len, ss_x): (
+        &[u8],
+        Vec<u8>,
+        [u8; 32],
+        [u8; 12],
+        usize,
+        _,
+    ) = match level {
+        Level::Lite => {
+            let eph_pk: [u8; 32] = cr.take(32)?.try_into().unwrap();
+            let nonce: [u8; 12] = cr.take(12)?.try_into().unwrap();
+            let header_len = cr.pos;
+            let x_sk = StaticSecret::from(x_sk_bytes);
+            let ss_x = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+            if !ss_x.was_contributory() {
+                return Err(Error::DecryptionFailed);
+            }
+            (&[], Vec::new(), eph_pk, nonce, header_len, ss_x)
+        }
         Level::Compact => {
             let ct = cr.blob_exact(MLKEM768_CT_LEN)?;
+            let eph_pk: [u8; 32] = cr.take(32)?.try_into().unwrap();
+            let nonce: [u8; 12] = cr.take(12)?.try_into().unwrap();
+            let header_len = cr.pos;
             let seed_arr: &ml_kem::Seed = mlkem_seed.try_into().map_err(|_| Error::InvalidKey)?;
             let dk = DecapsulationKey768::from_seed(*seed_arr);
             let ct_arr: &ml_kem::Ciphertext<MlKem768> =
                 ct.try_into().map_err(|_| Error::InvalidKey)?;
             let ss = dk.decapsulate(ct_arr);
-            (ct, ss.as_slice().to_vec())
+            let x_sk = StaticSecret::from(x_sk_bytes);
+            let ss_x = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+            if !ss_x.was_contributory() {
+                return Err(Error::DecryptionFailed);
+            }
+            (ct, ss.as_slice().to_vec(), eph_pk, nonce, header_len, ss_x)
         }
         Level::Balanced => {
             let ct = cr.blob_exact(MLKEM1024_CT_LEN)?;
+            let eph_pk: [u8; 32] = cr.take(32)?.try_into().unwrap();
+            let nonce: [u8; 12] = cr.take(12)?.try_into().unwrap();
+            let header_len = cr.pos;
             let seed_arr: &ml_kem::Seed = mlkem_seed.try_into().map_err(|_| Error::InvalidKey)?;
-            let dk = DecapsulationKey1024::from_seed(*seed_arr);
             let ct_arr: &ml_kem::Ciphertext<MlKem1024> =
                 ct.try_into().map_err(|_| Error::InvalidKey)?;
-            let ss = dk.decapsulate(ct_arr);
-            (ct, ss.as_slice().to_vec())
+            let kem_fn = || {
+                let dk = DecapsulationKey1024::from_seed(*seed_arr);
+                dk.decapsulate(ct_arr)
+            };
+            let x_fn = || -> Result<_> {
+                let x_sk = StaticSecret::from(x_sk_bytes);
+                let ss_x = x_sk.diffie_hellman(&XPublic::from(eph_pk));
+                if !ss_x.was_contributory() {
+                    return Err(Error::DecryptionFailed);
+                }
+                Ok(ss_x)
+            };
+            #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+            let (ss, x_res) = rayon::join(kem_fn, x_fn);
+            #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+            let (ss, x_res) = (kem_fn(), x_fn());
+            let ss_x = x_res?;
+            (ct, ss.as_slice().to_vec(), eph_pk, nonce, header_len, ss_x)
         }
         Level::Max => unreachable!(),
     };
-    let eph_pk: [u8; 32] = cr.take(32)?.try_into().unwrap();
-    let nonce: [u8; 12] = cr.take(12)?.try_into().unwrap();
-    let header_len = cr.pos;
     let body = &ciphertext[header_len..];
     if body.len() < 16 {
         return Err(Error::InvalidFormat);
     }
     let aad = &ciphertext[..header_len];
-
-    let x_sk = StaticSecret::from(x_sk_bytes);
-    let ss_x = x_sk.diffie_hellman(&XPublic::from(eph_pk));
-    if !ss_x.was_contributory() {
-        return Err(Error::DecryptionFailed);
-    }
 
     let mut key = derive_level_key(
         suite,

@@ -35,7 +35,7 @@ pub const SUITE_AUTH_AES_GCM: u8 = 0x03;
 pub const SUITE_AUTH_CHACHA: u8 = 0x04;
 pub const SUITE_AES_GCM: u8 = SUITE_SEALED_AES_GCM;
 pub const SUITE_CHACHA: u8 = SUITE_SEALED_CHACHA;
-const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 1;
 pub const FLAG_PADDED: u8 = 0x01;
 // Exact component sizes (header-first strict parsing, size caps)
 pub const MLKEM_EK_LEN: usize = 1568;
@@ -63,7 +63,7 @@ impl core::fmt::Display for Error {
 impl std::error::Error for Error {}
 pub type Result<T> = core::result::Result<T, Error>;
 
-fn os_random(buf: &mut [u8]) -> Result<()> {
+pub(crate) fn os_random(buf: &mut [u8]) -> Result<()> {
     getrandom::fill(buf).map_err(|_| Error::RandomFailed)
 }
 
@@ -77,7 +77,7 @@ fn os_random(buf: &mut [u8]) -> Result<()> {
 // authenticated protection at rest use `wrap_secret` with a
 // high-entropy passphrase (or an external KMS/HSM).
 pub const SECRET_TAG_LEN: usize = 32;
-const SECRET_VERSION: u8 = 2;
+pub(crate) const SECRET_VERSION: u8 = 2;
 
 pub(crate) fn hmac_sha512_trunc(
     key_prefix: &[u8],
@@ -237,16 +237,16 @@ pub fn unwrap_secret(wrapped: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
 }
 
 // ---------- format helpers ----------
-fn put_blob(out: &mut Vec<u8>, blob: &[u8]) {
+pub(crate) fn put_blob(out: &mut Vec<u8>, blob: &[u8]) {
     out.extend_from_slice(&(blob.len() as u32).to_le_bytes());
     out.extend_from_slice(blob);
 }
-struct Reader<'a> {
-    buf: &'a [u8],
-    pos: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) buf: &'a [u8],
+    pub(crate) pos: usize,
 }
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let end = self.pos.checked_add(n).ok_or(Error::InvalidFormat)?;
         if end > self.buf.len() {
             return Err(Error::InvalidFormat);
@@ -255,7 +255,7 @@ impl<'a> Reader<'a> {
         self.pos = end;
         Ok(s)
     }
-    fn blob_exact(&mut self, expected: usize) -> Result<&'a [u8]> {
+    pub(crate) fn blob_exact(&mut self, expected: usize) -> Result<&'a [u8]> {
         // Header-first: validate declared length BEFORE any allocation
         // or copying of large (McEliece) buffers.
         let len = u32::from_le_bytes(self.take(4)?.try_into().unwrap()) as usize;
@@ -264,7 +264,7 @@ impl<'a> Reader<'a> {
         }
         self.take(len)
     }
-    fn header(&mut self, magic: &[u8; 8]) -> Result<u8> {
+    pub(crate) fn header(&mut self, magic: &[u8; 8]) -> Result<u8> {
         if self.take(8)? != magic {
             return Err(Error::InvalidFormat);
         }
@@ -341,13 +341,13 @@ pub fn keypair_with_suite(suite: u8) -> Result<Keypair> {
     Ok(Keypair { public, secret })
 }
 
-struct ParsedPublic<'a> {
-    suite: u8,
-    mlkem_ek: &'a [u8],
-    x_pk: [u8; 32],
-    mc_pk: &'a [u8],
+pub(crate) struct ParsedPublic<'a> {
+    pub(crate) suite: u8,
+    pub(crate) mlkem_ek: &'a [u8],
+    pub(crate) x_pk: [u8; 32],
+    pub(crate) mc_pk: &'a [u8],
 }
-fn parse_public(buf: &[u8]) -> Result<ParsedPublic<'_>> {
+pub(crate) fn parse_public(buf: &[u8]) -> Result<ParsedPublic<'_>> {
     if buf.len() > MAX_PUBLIC_KEY_LEN {
         return Err(Error::InvalidFormat);
     }
@@ -366,13 +366,13 @@ fn parse_public(buf: &[u8]) -> Result<ParsedPublic<'_>> {
         mc_pk,
     })
 }
-struct ParsedSecret<'a> {
-    suite: u8,
-    mlkem_seed: &'a [u8],
-    x_sk: [u8; 32],
-    mc_sk: &'a [u8],
+pub(crate) struct ParsedSecret<'a> {
+    pub(crate) suite: u8,
+    pub(crate) mlkem_seed: &'a [u8],
+    pub(crate) x_sk: [u8; 32],
+    pub(crate) mc_sk: &'a [u8],
 }
-fn parse_secret(buf: &[u8]) -> Result<ParsedSecret<'_>> {
+pub(crate) fn parse_secret(buf: &[u8]) -> Result<ParsedSecret<'_>> {
     if buf.len() > MAX_SECRET_KEY_LEN {
         return Err(Error::InvalidFormat);
     }
@@ -410,7 +410,7 @@ fn parse_secret(buf: &[u8]) -> Result<ParsedSecret<'_>> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn derive_key(
+pub(crate) fn derive_key(
     suite: u8,
     pk_hash: &[u8],
     mlkem_ct: &[u8],
@@ -460,7 +460,7 @@ pub struct EncryptOptions {
     pub pad_to_bucket: bool,
 }
 
-fn bucket_len(n: usize) -> usize {
+pub(crate) fn bucket_len(n: usize) -> usize {
     // plaintext framing: u32 len || msg || zero pad, total in bucket
     let need = n + 4;
     for b in [
@@ -772,7 +772,7 @@ fn decrypt_ctx(secret: &[u8], ciphertext: &[u8], context: &[u8]) -> Result<Vec<u
 /// where the message ends inside the bucket. In practice the AEAD
 /// tag already authenticates the frame; this is strictness against
 /// a non-conforming encryptor, not a confidentiality boundary.
-fn unpad(pt: &[u8]) -> Result<&[u8]> {
+pub(crate) fn unpad(pt: &[u8]) -> Result<&[u8]> {
     if pt.len() < 4 {
         return Err(Error::DecryptionFailed);
     }
@@ -833,10 +833,16 @@ mod tests {
 }
 
 pub mod advanced;
+pub mod handles;
 pub mod levels;
 pub use advanced::{
     decrypt_authenticated, encrypt_authenticated, encrypt_authenticated_with_options,
     identity_keypair, sign, upgrade_identity_secret_blob, verify, IdentityKeypair, Session,
+    SESSION_SUITE_AES, SESSION_SUITE_AES_SHA256, SESSION_SUITE_CHACHA, SESSION_SUITE_CHACHA_SHA256,
+};
+pub use handles::{
+    IdentityHandle, IdentityPublicHandle, LiteEphemeralPool, PublicKeyHandle, SecretKeyHandle,
+    MAX_EPHEMERAL_POOL_SIZE,
 };
 pub use levels::{
     decrypt_with_min_level, detect_level, encrypt_with_min_level, keypair_with_level,
