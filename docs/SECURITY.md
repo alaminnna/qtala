@@ -2,7 +2,7 @@
 
 ## Audit status — read this first
 
-**QTala v0.10.2 has not been independently audited, and it is not 1.0.**
+**QTala v0.11.0 has not been independently audited, and it is not 1.0.**
 
 Do **not** use it to protect sensitive production data until it has had
 external review. v0.9.0 is for evaluation, experimentation, integration
@@ -250,6 +250,32 @@ From the internal audit ([AUDIT-v1.md](AUDIT-v1.md)), remaining before
 | Glue code not constant-time audited | Dedicated review with external audit |
 | Padding opt-in, not default | Decide after user testing; documented either way |
 | Metadata (timing, size class, header key hashes, session ID/counter) | Documented limits above; transport-level protection is out of scope |
+
+## v0.11.0 security hardening notes
+
+- **`AuthSession` (mutual identity auth + active-MITM recovery):** Uses
+  disjoint domains for initial handshake (`"QTala v2 AuthSession handshake"`),
+  fast rekey (`"QTala v2 AuthSession fast rekey"`), and full re-handshake
+  (`"QTala v2 AuthSession full rehandshake"`). Both sides verify a
+  constant-time HMAC-SHA256 key confirmation MAC **before** activating new
+  keys. `RekeyPolicy` enforces mandatory periodic full identity-authenticated
+  re-handshakes; any signature or MAC failure closes the session permanently
+  and zeroizes all secret state.
+- **Argon2id passphrase wrapping (`QTALAWP2`):** `wrap_secret()` now derives
+  its AES-256-GCM key using Argon2id (`m=64 MiB, t=3, p=4`, cost parameters
+  bounded and validated in `wrap_secret_with_params`). Legacy `QTALAWP1`
+  (HKDF-SHA512) blobs remain decryptable via `unwrap_secret()`.
+- **Chunked streaming AEAD (`QTALASTR`):** Per-chunk deterministic nonces
+  (`nonce_prefix || index`) and AAD binding `SHA256(header) || index || is_final || chunk_size`
+  detect truncation, trailing bytes, reordering, duplication, and tampering
+  fail-closed.
+- **Bounded out-of-order session window (`recv_windowed`):** Opt-in skipped-key
+  cache capped at `MAX_OUT_OF_ORDER_SKIP = 64`. Candidate keys are derived
+  only after AEAD verification of the target message (DoS-safe) and erased
+  immediately on consumption. Replays remain strictly rejected.
+- **Replay & freshness (app-layer note):** One-shot sealed/authenticated
+  ciphertexts can be re-delivered unless your application enforces message
+  IDs, timestamps, or nonces inside the plaintext.
 
 ## v0.10.2 performance & memory security notes
 

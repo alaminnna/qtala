@@ -1,4 +1,14 @@
 # Changelog
+## 0.11.0 — 2026-12-27 (security hardening: P0 + P1 + P2)
+- **P0 — `AuthSession` (`qtala-core/src/auth_session.rs`):** Mutual ML-DSA-87 + Ed25519 identity authentication at session start, running SHA-512 transcript hash `H0`, constant-time HMAC-SHA256 key confirmation MAC verified **before** installing new keys, transcript-bound fast DH/KEM rekey (no signature), and enforced periodic full identity-authenticated re-handshake (`RekeyPolicy { max_messages_before_reauth, max_age_secs }`). Signature or MAC failure closes the session permanently and zeroizes all secret fields.
+- **P1.1 — Argon2id passphrase wrapping (`QTALAWP2`):** `wrap_secret()` now emits `QTALAWP2` using Argon2id (`m=64 MiB, t=3, p=4`, validated bounds in `wrap_secret_with_params`) + AES-256-GCM. Legacy `QTALAWP1` (HKDF-SHA512) blobs remain decryptable via `unwrap_secret()`.
+- **P1.2 — Chunked streaming AEAD (`qtala-core/src/stream.rs`):** `encrypt_stream` / `decrypt_stream` / `encrypt_chunked` / `decrypt_chunked`. Per-chunk deterministic nonce (`nonce_prefix || index`), per-chunk AAD (`SHA256(header) || index || is_final || chunk_size`), rejects truncation, trailing bytes, reordering, duplication, and tampering fail-closed.
+- **P1.3 — Bounded out-of-order session window:** Added opt-in `Session::recv_windowed()` with `MAX_OUT_OF_ORDER_SKIP = 64`. Skipped keys are derived only after AEAD authentication of the target message (DoS-safe), erased immediately after use, and replays remain strictly rejected. Existing `recv()` stays strictly in-order.
+- **P1.4 — Combiner verification & X-Wing comparison:** Documented in `docs/DESIGN.md`.
+- **P1.5 — Attack regression tests (`crates/qtala-core/tests/hardening_v011.rs`):** Mutual auth, wrong identity, tampered confirmation MAC, deadline enforcement, forged full re-handshake, Argon2id wrap/unwrap/param bounds, stream truncation/trailing/reorder/tamper, out-of-order window/replay/DoS cap.
+- **P2 — Scheduled fuzz + audit/deny CI:** Added `.github/workflows/fuzz-scheduled.yml`.
+- **Claims:** Maximum-security design, **not yet independently audited**, not `1.0`.
+
 ## 0.10.3 — 2026-12-27 (README shipping & CI metadata guards)
 - Bumped all crates/packages to `0.10.3` so npm and PyPI republish cleanly with verified READMEs.
 - Verified `npm/README.md` (`5.2 kB`) + `LICENSE-MIT` + `LICENSE-APACHE` inside `npm pack --dry-run` tarball.

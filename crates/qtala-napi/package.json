@@ -1,16 +1,16 @@
 {
   "name": "@qtala/native",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "description": "Native Node.js (napi-rs) binding for QTala with WASM fallback",
   "main": "index.js",
   "license": "MIT OR Apache-2.0",
   "optionalDependencies": {
-    "@qtala/native-linux-x64-gnu": "0.10.3",
-    "@qtala/native-linux-arm64-gnu": "0.10.3",
-    "@qtala/native-darwin-x64": "0.10.3",
-    "@qtala/native-darwin-arm64": "0.10.3",
-    "@qtala/native-win32-x64-msvc": "0.10.3",
-    "@qtala/native-win32-arm64-msvc": "0.10.3"
+    "@qtala/native-linux-x64-gnu": "0.11.0",
+    "@qtala/native-linux-arm64-gnu": "0.11.0",
+    "@qtala/native-darwin-x64": "0.11.0",
+    "@qtala/native-darwin-arm64": "0.11.0",
+    "@qtala/native-win32-x64-msvc": "0.11.0",
+    "@qtala/native-win32-arm64-msvc": "0.11.0"
   },
   "engines": {
     "node": ">=18"

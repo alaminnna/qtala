@@ -398,6 +398,24 @@ measures. Status as of v0.9.0:
 6. `cargo-audit` + `cargo-deny` in CI, pinned `Cargo.lock`,
    maintained crates only.
 7. Beyond the review: identity keys + detached hybrid signatures,
+
+## Combiner verification & X-Wing comparison (v0.11.0)
+
+QTala's Triple Seal combiner (`derive_key` in `crates/qtala-core/src/lib.rs`) uses:
+- `salt = SHA-512("QTala v1 Triple Seal sealed-box context" || pk_hash || mlkem_ct || eph_pk || mc_ct [|| "QTala ctx" || u64_le(len) || context])`
+- `ikm  = ss_mlkem (32B) || ss_x25519 (32B) || ss_mceliece (32B)` (fixed-length 96B concatenation)
+- `info = "QTala v1 message key" || suite_byte`
+- `key  = HKDF-SHA512(salt, ikm, info, 32)`
+
+| Property | X-Wing (`draft-connolly-cfrg-xwing-kem`) | QTala Triple Seal (`0x01`/`0x02`) |
+|---|---|---|
+| KEM layers | 2 (ML-KEM-768 + X25519) | 3 (ML-KEM-1024 + X25519 + Classic McEliece 6688128) |
+| Hash / Combiner | SHA3-256 (`\.//^\` label) | HKDF-SHA512 with full SHA-512 transcript salt |
+| Binds shared secrets | Yes (`ss_M \|\| ss_X`) | Yes (`ss1 \|\| ss2 \|\| ss3`, each asserted 32B) |
+| Binds ciphertexts & PK | Yes (`ct_X \|\| pk_X`) | Yes (`pk_hash \|\| mlkem_ct \|\| eph_pk \|\| mc_ct`) |
+| Binds suite & caller ctx | Fixed X-Wing label | Yes (`suite_byte` in `info`, optional `context` in `salt`) |
+| Public key size | 1,216 B | 1,046,610 B (~1 MB, McEliece layer) |
+| Security families | 2 (lattice + ECC) | 3 (lattice + ECC + error-correcting codes) |
    forward-secret sessions (symmetric ratchet), `fingerprint()`, CLI,
    WASM nodejs/web/bundler builds, Python type stubs, fixed format
    test vector, fuzz/property tests, internal audit

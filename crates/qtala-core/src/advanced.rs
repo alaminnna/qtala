@@ -436,6 +436,8 @@ pub const SESSION_SUITE_AES_SHA256: u8 = 0x13;
 pub const SESSION_SUITE_CHACHA_SHA256: u8 = 0x14;
 const RATCHET_BATCH: usize = 64;
 const MAX_ACCEPTED_SESSIONS: usize = 16_384;
+/// Maximum number of skipped out-of-order message keys cached by `recv_windowed`.
+pub const MAX_OUT_OF_ORDER_SKIP: usize = 64;
 
 /// Process-local replay cache for accepted session handshakes (H1).
 /// Prevents a replayed handshake from creating two responder Sessions
@@ -487,6 +489,8 @@ pub struct Session {
     // Pending rekey ephemeral secrets (zeroized on completion/drop).
     pending_mlkem_seed: Option<[u8; 64]>,
     pending_x_sk: Option<[u8; 32]>,
+    // Bounded out-of-order skipped message key cache (for opt-in `recv_windowed`).
+    skipped_keys: Vec<(u64, [u8; 32])>,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -496,6 +500,9 @@ impl Drop for Session {
             k.zeroize();
         }
         for k in &mut self.recv_batch {
+            k.zeroize();
+        }
+        for (_, k) in &mut self.skipped_keys {
             k.zeroize();
         }
         if let Some(mut v) = self.pending_mlkem_seed.take() {
@@ -547,6 +554,7 @@ impl Session {
             recv_batch_len: 0,
             pending_mlkem_seed: None,
             pending_x_sk: None,
+            skipped_keys: Vec::new(),
         }
     }
 
@@ -878,6 +886,147 @@ impl Session {
         let mut out = vec![0u8; pt_len];
         self.recv_into(ciphertext, &mut out)?;
         Ok(out)
+    }
+
+    /// Receive a message allowing bounded out-of-order delivery up to
+    /// [`MAX_OUT_OF_ORDER_SKIP`] messages ahead of `recv_counter`.
+    /// Replay (including previously delivered out-of-order messages) is
+    /// strictly rejected. Skipped keys are erased immediately after use.
+    pub fn recv_windowed(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>> {
+        if ciphertext.len() < 62 || ciphertext.len() > crate::MAX_CIPHERTEXT_LEN {
+            return Err(Error::InvalidFormat);
+        }
+        let mut r = Rd {
+            buf: ciphertext,
+            pos: 0,
+        };
+        if r.take(8)? != b"QTALAMSG" || r.take(1)?[0] != VERSION {
+            return Err(Error::InvalidFormat);
+        }
+        if r.take(1)?[0] != self.suite {
+            return Err(Error::UnsupportedSuite);
+        }
+        if !crate::ct_eq(r.take(16)?, &self.session_id) {
+            return Err(Error::DecryptionFailed);
+        }
+        let counter = u64::from_le_bytes(r.take(8)?.try_into().unwrap());
+        let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+        let header_len = r.pos;
+        let (aad, body) = ciphertext.split_at(header_len);
+        let pt_len = body.len() - 16;
+        let (ct_in, tag_bytes) = body.split_at(pt_len);
+        let tag_arr: [u8; 16] = tag_bytes.try_into().unwrap();
+
+        // Exact next counter: use the fast path.
+        if counter == self.recv_counter {
+            return self.recv(ciphertext);
+        }
+        // Previously skipped counter: look up in bounded cache.
+        if let Some(pos) = self.skipped_keys.iter().position(|(c, _)| *c == counter) {
+            let mut key = self.skipped_keys[pos].1;
+            let mut pt = ct_in.to_vec();
+            let res = if self.is_aes() {
+                Aes256Gcm::new(&key.into()).decrypt_inout_detached(
+                    (&nonce).into(),
+                    aad,
+                    pt.as_mut_slice().into(),
+                    (&tag_arr).into(),
+                )
+            } else {
+                ChaCha20Poly1305::new(&key.into()).decrypt_inout_detached(
+                    (&nonce).into(),
+                    aad,
+                    pt.as_mut_slice().into(),
+                    (&tag_arr).into(),
+                )
+            };
+            key.zeroize();
+            if res.is_err() {
+                pt.zeroize();
+                return Err(Error::DecryptionFailed);
+            }
+            // Erase consumed skipped key immediately (forward secrecy + replay defense).
+            self.skipped_keys[pos].1.zeroize();
+            self.skipped_keys.swap_remove(pos);
+            return Ok(pt);
+        }
+        // Past counter not in cache: replay.
+        if counter < self.recv_counter {
+            return Err(Error::DecryptionFailed);
+        }
+        // Enforce bounded forward window to prevent memory DoS.
+        let gap = counter - self.recv_counter;
+        if gap as usize > MAX_OUT_OF_ORDER_SKIP
+            || self.skipped_keys.len() + gap as usize > MAX_OUT_OF_ORDER_SKIP
+        {
+            return Err(Error::DecryptionFailed);
+        }
+        // Derive candidate key for `counter` WITHOUT mutating live state first
+        // so garbage ciphertexts cannot force skipped-key advancement (DoS).
+        let mut temp_chain = self.recv_chain;
+        let mut temp_batch = self.recv_batch;
+        let mut temp_pos = self.recv_batch_pos;
+        let mut temp_len = self.recv_batch_len;
+        let mut temp_counter = self.recv_counter;
+        let mut pending_skipped: Vec<(u64, [u8; 32])> = Vec::with_capacity(gap as usize);
+        while temp_counter <= counter {
+            if temp_pos >= temp_len {
+                let use_sha256 = self.uses_sha256_ratchet();
+                temp_len =
+                    Self::refill_batch(use_sha256, &mut temp_chain, temp_counter, &mut temp_batch);
+                temp_pos = 0;
+            }
+            let k = temp_batch[temp_pos];
+            temp_batch[temp_pos].zeroize();
+            temp_pos += 1;
+            if temp_counter < counter {
+                pending_skipped.push((temp_counter, k));
+            } else {
+                let mut key = k;
+                let mut pt = ct_in.to_vec();
+                let res = if self.is_aes() {
+                    Aes256Gcm::new(&key.into()).decrypt_inout_detached(
+                        (&nonce).into(),
+                        aad,
+                        pt.as_mut_slice().into(),
+                        (&tag_arr).into(),
+                    )
+                } else {
+                    ChaCha20Poly1305::new(&key.into()).decrypt_inout_detached(
+                        (&nonce).into(),
+                        aad,
+                        pt.as_mut_slice().into(),
+                        (&tag_arr).into(),
+                    )
+                };
+                key.zeroize();
+                if res.is_err() {
+                    pt.zeroize();
+                    for (_, sk) in &mut pending_skipped {
+                        sk.zeroize();
+                    }
+                    for bk in &mut temp_batch {
+                        bk.zeroize();
+                    }
+                    temp_chain.zeroize();
+                    return Err(Error::DecryptionFailed);
+                }
+                // Authenticated! Commit state + skipped keys.
+                self.recv_chain.zeroize();
+                self.recv_chain = temp_chain;
+                for bk in &mut self.recv_batch {
+                    bk.zeroize();
+                }
+                self.recv_batch = temp_batch;
+                self.recv_batch_pos = temp_pos;
+                self.recv_batch_len = temp_len;
+                self.recv_counter = counter + 1;
+                self.skipped_keys.extend(pending_skipped);
+                return Ok(pt);
+            }
+            temp_counter += 1;
+        }
+        Err(Error::DecryptionFailed)
     }
     /// Current rekey epoch (0 = initial handshake chains).
     pub fn epoch(&self) -> u64 {

@@ -23,3 +23,5 @@ rand08 = { package = "rand", version = "0.8", features = ["getrandom"] }
 ml-dsa = { version = "0.1", features = ["zeroize"] }
 ed25519-dalek = { version = "3", features = ["rand_core"] }
 rayon = { version = "1", optional = true }
+argon2 = "0.5"
+hmac = "0.13"

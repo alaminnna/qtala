@@ -166,13 +166,72 @@ pub fn upgrade_secret_blob(secret: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
-/// Authenticated wrapping of a secret blob under a passphrase:
-/// AES-256-GCM with a key from HKDF-SHA512(passphrase, random salt).
-/// WARNING: HKDF is not a password-stretching KDF. Use only a
-/// high-entropy passphrase (e.g. generated, >=128 bits) or wrap
-/// with an external KMS/HSM instead. Wrong passphrase or any
-/// tampering is rejected by the AEAD tag.
+/// Constant-time byte-slice equality comparison (length checked first).
+#[inline]
+pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut acc = 0u8;
+    for i in 0..a.len() {
+        acc |= a[i] ^ b[i];
+    }
+    acc == 0
+}
+
+/// Default Argon2id parameters for passphrase-wrapped secret blobs (`QTALAWP2`).
+pub const ARGON2_DEFAULT_M_COST_KIB: u32 = 65_536; // 64 MiB
+pub const ARGON2_DEFAULT_T_COST: u32 = 3;
+pub const ARGON2_DEFAULT_P_COST: u32 = 4;
+const ARGON2_MIN_M_COST_KIB: u32 = 8_192;
+const ARGON2_MAX_M_COST_KIB: u32 = 262_144;
+const ARGON2_MAX_T_COST: u32 = 16;
+const ARGON2_MAX_P_COST: u32 = 16;
+
+fn derive_argon2id_key(
+    passphrase: &[u8],
+    salt: &[u8; 32],
+    m_cost_kib: u32,
+    t_cost: u32,
+    p_cost: u32,
+) -> Result<[u8; 32]> {
+    if !(ARGON2_MIN_M_COST_KIB..=ARGON2_MAX_M_COST_KIB).contains(&m_cost_kib)
+        || !(1..=ARGON2_MAX_T_COST).contains(&t_cost)
+        || !(1..=ARGON2_MAX_P_COST).contains(&p_cost)
+    {
+        return Err(Error::InvalidFormat);
+    }
+    let params = argon2::Params::new(m_cost_kib, t_cost, p_cost, Some(32))
+        .map_err(|_| Error::InvalidFormat)?;
+    let argon2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+    let mut key = [0u8; 32];
+    argon2
+        .hash_password_into(passphrase, salt, &mut key)
+        .map_err(|_| Error::InvalidFormat)?;
+    Ok(key)
+}
+
+/// Authenticated wrapping of a secret blob under a passphrase using
+/// **Argon2id** (`QTALAWP2`, 64 MiB / t=3 / p=4) + AES-256-GCM.
+/// Legacy `QTALAWP1` (HKDF-SHA512) blobs remain readable via `unwrap_secret()`.
 pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
+    wrap_secret_with_params(
+        secret,
+        passphrase,
+        ARGON2_DEFAULT_M_COST_KIB,
+        ARGON2_DEFAULT_T_COST,
+        ARGON2_DEFAULT_P_COST,
+    )
+}
+
+/// Same as `wrap_secret`, with explicit validated Argon2id cost parameters.
+pub fn wrap_secret_with_params(
+    secret: &[u8],
+    passphrase: &[u8],
+    m_cost_kib: u32,
+    t_cost: u32,
+    p_cost: u32,
+) -> Result<Vec<u8>> {
     if secret.len() > MAX_SECRET_KEY_LEN || passphrase.is_empty() {
         return Err(Error::InvalidFormat);
     }
@@ -181,15 +240,15 @@ pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
     os_random(&mut salt)?;
     let mut nonce = [0u8; 12];
     os_random(&mut nonce)?;
-    let mut header = Vec::new();
-    header.extend_from_slice(b"QTALAWP1");
-    header.push(VERSION);
+    let mut header = Vec::with_capacity(8 + 1 + 12 + 32 + 12);
+    header.extend_from_slice(b"QTALAWP2");
+    header.push(2);
+    header.extend_from_slice(&m_cost_kib.to_le_bytes());
+    header.extend_from_slice(&t_cost.to_le_bytes());
+    header.extend_from_slice(&p_cost.to_le_bytes());
     header.extend_from_slice(&salt);
     header.extend_from_slice(&nonce);
-    let hk = Hkdf::<Sha512>::new(Some(&salt), passphrase);
-    let mut key = [0u8; 32];
-    hk.expand(b"QTala v1 secret wrap key", &mut key)
-        .expect("32-byte HKDF output is valid");
+    let mut key = derive_argon2id_key(passphrase, &salt, m_cost_kib, t_cost, p_cost)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
     let ct = cipher.encrypt(
         (&nonce).into(),
@@ -205,29 +264,47 @@ pub fn wrap_secret(secret: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Inverse of `wrap_secret`. Rejects wrong passphrase / tampering.
+/// Inverse of `wrap_secret`. Supports both `QTALAWP2` (Argon2id) and
+/// legacy `QTALAWP1` (HKDF-SHA512). Rejects wrong passphrase / tampering.
 pub fn unwrap_secret(wrapped: &[u8], passphrase: &[u8]) -> Result<Vec<u8>> {
     if wrapped.len() > MAX_SECRET_KEY_LEN + 128 || passphrase.is_empty() {
+        return Err(Error::InvalidFormat);
+    }
+    if wrapped.len() < 9 {
         return Err(Error::InvalidFormat);
     }
     let mut r = Reader {
         buf: wrapped,
         pos: 0,
     };
-    if r.take(8)? != b"QTALAWP1" || r.take(1)?[0] != VERSION {
-        return Err(Error::InvalidFormat);
-    }
-    let salt: [u8; 32] = r.take(32)?.try_into().unwrap();
-    let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
-    let header_len = r.pos;
+    let magic = r.take(8)?;
+    let ver = r.take(1)?[0];
+    let (mut key, nonce, header_len) = match (magic, ver) {
+        (b"QTALAWP2", 2) => {
+            let m_cost = u32::from_le_bytes(r.take(4)?.try_into().unwrap());
+            let t_cost = u32::from_le_bytes(r.take(4)?.try_into().unwrap());
+            let p_cost = u32::from_le_bytes(r.take(4)?.try_into().unwrap());
+            let salt: [u8; 32] = r.take(32)?.try_into().unwrap();
+            let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+            let key = derive_argon2id_key(passphrase, &salt, m_cost, t_cost, p_cost)?;
+            (key, nonce, r.pos)
+        }
+        (b"QTALAWP1", VERSION) => {
+            let salt: [u8; 32] = r.take(32)?.try_into().unwrap();
+            let nonce: [u8; 12] = r.take(12)?.try_into().unwrap();
+            let hk = Hkdf::<Sha512>::new(Some(&salt), passphrase);
+            let mut key = [0u8; 32];
+            hk.expand(b"QTala v1 secret wrap key", &mut key)
+                .expect("32-byte HKDF output is valid");
+            (key, nonce, r.pos)
+        }
+        _ => return Err(Error::InvalidFormat),
+    };
     let (aad, body) = wrapped.split_at(header_len);
     if body.len() < 16 {
+        key.zeroize();
         return Err(Error::InvalidFormat);
     }
-    let hk = Hkdf::<Sha512>::new(Some(&salt), passphrase);
-    let mut key = [0u8; 32];
-    hk.expand(b"QTala v1 secret wrap key", &mut key)
-        .expect("32-byte HKDF output is valid");
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| Error::InvalidKey)?;
     let pt = cipher.decrypt((&nonce).into(), AesPayload { msg: body, aad });
     key.zeroize();
@@ -833,13 +910,17 @@ mod tests {
 }
 
 pub mod advanced;
+pub mod auth_session;
 pub mod handles;
 pub mod levels;
+pub mod stream;
 pub use advanced::{
     decrypt_authenticated, encrypt_authenticated, encrypt_authenticated_with_options,
     identity_keypair, sign, upgrade_identity_secret_blob, verify, IdentityKeypair, Session,
-    SESSION_SUITE_AES, SESSION_SUITE_AES_SHA256, SESSION_SUITE_CHACHA, SESSION_SUITE_CHACHA_SHA256,
+    MAX_OUT_OF_ORDER_SKIP, SESSION_SUITE_AES, SESSION_SUITE_AES_SHA256, SESSION_SUITE_CHACHA,
+    SESSION_SUITE_CHACHA_SHA256,
 };
+pub use auth_session::{AuthSession, RekeyPolicy};
 pub use handles::{
     IdentityHandle, IdentityPublicHandle, LiteEphemeralPool, PublicKeyHandle, SecretKeyHandle,
     MAX_EPHEMERAL_POOL_SIZE,
@@ -848,6 +929,10 @@ pub use levels::{
     decrypt_with_min_level, detect_level, encrypt_with_min_level, keypair_with_level,
     keypair_with_level_and_suite, Level, SUITE_BALANCED_AES, SUITE_BALANCED_CHACHA,
     SUITE_COMPACT_AES, SUITE_COMPACT_CHACHA, SUITE_LITE_AES, SUITE_LITE_CHACHA,
+};
+pub use stream::{
+    decrypt_chunked, decrypt_stream, encrypt_chunked, encrypt_stream, DEFAULT_STREAM_CHUNK_SIZE,
+    MAX_STREAM_CHUNK_SIZE, MIN_STREAM_CHUNK_SIZE,
 };
 
 /// SHA-512 fingerprint of a public key blob, for out-of-band

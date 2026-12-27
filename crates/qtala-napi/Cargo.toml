@@ -1,6 +1,6 @@
 [package]
 name = "qtala-napi"
-version = "0.10.3"
+version = "0.11.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Native Node.js (napi-rs) binding for QTala with opaque zeroize-on-drop handles"

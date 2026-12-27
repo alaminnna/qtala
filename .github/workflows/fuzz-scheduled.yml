@@ -1,0 +1,33 @@
+name: Scheduled Security & Fuzzing
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Weekly Monday 03:00 UTC
+  workflow_dispatch:
+
+jobs:
+  audit-and-deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo-audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz
+      - name: Run decrypt fuzz target (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run decrypt -- -max_total_time=60
+      - name: Run encrypt_arbitrary_pk fuzz target (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run encrypt_arbitrary_pk -- -max_total_time=60
