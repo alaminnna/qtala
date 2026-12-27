@@ -1,6 +1,4 @@
-<div align="center">
-
-<img src="https://raw.githubusercontent.com/alaminnna/qtala/main/assets/logo-final.png" alt="QTala — periodic-table element tile logo" width="140">
+![QTala — periodic-table element tile logo](https://raw.githubusercontent.com/alaminnna/qtala/main/assets/logo-final.png)
 
 # QTala
 
@@ -15,8 +13,6 @@ Built by **Al A Min ([@alaminnna](https://github.com/alaminnna))** · [alaminnna
 [![GitHub Stars](https://img.shields.io/github/stars/alaminnna/qtala?style=social)](https://github.com/alaminnna/qtala)
 [![Website](https://img.shields.io/badge/website-qtala.vercel.app-e0231a)](https://qtala.vercel.app)
 [![Status: not yet independently audited](https://img.shields.io/badge/status-not%20yet%20independently%20audited-orange)](https://github.com/alaminnna/qtala/blob/main/docs/SECURITY.md)
-
-</div>
 
 > **Audit notice (`v0.11.0`):** Maximum-security design, **not yet independently audited**, not `1.0`.
 > Do not use it for sensitive production data until external review is complete.
