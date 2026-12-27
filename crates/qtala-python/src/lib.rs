@@ -212,10 +212,183 @@ fn upgrade_secret_blob(py: Python<'_>, secret: &[u8]) -> PyResult<Py<PyBytes>> {
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &s).unbind())
 }
+/// Opaque cached public-key handle (`pk_hash` + parsed KEM keys).
+#[pyclass]
+struct PublicKeyHandle {
+    inner: qtala_core::PublicKeyHandle,
+}
+#[pymethods]
+impl PublicKeyHandle {
+    #[staticmethod]
+    fn from_bytes(public_key: &[u8]) -> PyResult<Self> {
+        let inner = qtala_core::PublicKeyHandle::from_bytes(public_key)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+    #[getter]
+    fn level(&self) -> &'static str {
+        self.inner.level().as_str()
+    }
+    fn fingerprint(&self, py: Python<'_>) -> Py<PyBytes> {
+        PyBytes::new(py, self.inner.pk_hash()).unbind()
+    }
+    fn encrypt(&self, py: Python<'_>, message: &[u8]) -> PyResult<Py<PyBytes>> {
+        let ct = self
+            .inner
+            .encrypt(message)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &ct).unbind())
+    }
+    fn encrypt_padded(&self, py: Python<'_>, message: &[u8]) -> PyResult<Py<PyBytes>> {
+        let ct = self
+            .inner
+            .encrypt_with_options(
+                message,
+                qtala_core::EncryptOptions {
+                    pad_to_bucket: true,
+                },
+            )
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &ct).unbind())
+    }
+    fn encrypt_with_context(
+        &self,
+        py: Python<'_>,
+        context: &[u8],
+        message: &[u8],
+    ) -> PyResult<Py<PyBytes>> {
+        let ct = self
+            .inner
+            .encrypt_with_context(context, message)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &ct).unbind())
+    }
+    fn encrypt_authenticated(
+        &self,
+        py: Python<'_>,
+        sender: &IdentityHandle,
+        message: &[u8],
+    ) -> PyResult<Py<PyBytes>> {
+        let ct = self
+            .inner
+            .encrypt_authenticated_with_handle(&sender.inner, message)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &ct).unbind())
+    }
+    #[pyo3(signature = (session_suite=None))]
+    fn session_initiate(
+        &self,
+        py: Python<'_>,
+        session_suite: Option<u8>,
+    ) -> PyResult<(Session, Py<PyBytes>)> {
+        let suite = session_suite.unwrap_or(qtala_core::SESSION_SUITE_AES);
+        let (s, hs) = self
+            .inner
+            .session_initiate_with_session_suite(suite)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((Session { inner: s }, PyBytes::new(py, &hs).unbind()))
+    }
+}
+
+/// Opaque expanded identity signing handle (ML-DSA-87 + Ed25519). Zeroized on drop.
+#[pyclass]
+struct IdentityHandle {
+    inner: qtala_core::IdentityHandle,
+}
+#[pymethods]
+impl IdentityHandle {
+    #[staticmethod]
+    fn from_secret(identity_secret: &[u8]) -> PyResult<Self> {
+        let inner = qtala_core::IdentityHandle::from_secret(identity_secret)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+    #[getter]
+    fn public_bytes(&self, py: Python<'_>) -> Py<PyBytes> {
+        PyBytes::new(py, self.inner.public_bytes()).unbind()
+    }
+    fn sign(&self, py: Python<'_>, message: &[u8]) -> PyResult<Py<PyBytes>> {
+        let sig = self
+            .inner
+            .sign(message)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &sig).unbind())
+    }
+}
+
+/// Opaque cached identity verifying handle (ML-DSA-87 + Ed25519).
+#[pyclass]
+struct IdentityPublicHandle {
+    inner: qtala_core::IdentityPublicHandle,
+}
+#[pymethods]
+impl IdentityPublicHandle {
+    #[staticmethod]
+    fn from_bytes(identity_public: &[u8]) -> PyResult<Self> {
+        let inner = qtala_core::IdentityPublicHandle::from_bytes(identity_public)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+    fn verify(&self, message: &[u8], signature: &[u8]) -> PyResult<()> {
+        self.inner
+            .verify(message, signature)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+}
+
+/// Opt-in precomputed X25519 ephemeral pool for `lite` ONLY (NOT quantum-safe).
+/// Pool leak loses forward secrecy for pooled messages. Single-use + zeroized.
+#[pyclass]
+struct LiteEphemeralPool {
+    inner: qtala_core::LiteEphemeralPool,
+}
+#[pymethods]
+impl LiteEphemeralPool {
+    #[staticmethod]
+    fn create(recipient: &PublicKeyHandle, count: usize) -> PyResult<Self> {
+        let inner = qtala_core::LiteEphemeralPool::new(&recipient.inner, count)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+    #[getter]
+    fn remaining(&self) -> usize {
+        self.inner.remaining()
+    }
+    fn encrypt(&mut self, py: Python<'_>, message: &[u8]) -> PyResult<Py<PyBytes>> {
+        let ct = self
+            .inner
+            .encrypt(message)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &ct).unbind())
+    }
+}
+
+#[pyfunction]
+fn session_initiate_with_suite(
+    py: Python<'_>,
+    recipient_public: &[u8],
+    session_suite: u8,
+) -> PyResult<(Session, Py<PyBytes>)> {
+    let (s, hs) = qtala_core::Session::initiate_with_session_suite(recipient_public, session_suite)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok((Session { inner: s }, PyBytes::new(py, &hs).unbind()))
+}
+
 #[pymodule]
 fn qtala(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SecretKey>()?;
+    m.add_class::<PublicKeyHandle>()?;
+    m.add_class::<IdentityHandle>()?;
+    m.add_class::<IdentityPublicHandle>()?;
+    m.add_class::<LiteEphemeralPool>()?;
     m.add_class::<Session>()?;
+    m.add("SESSION_AES_SHA512", qtala_core::SESSION_SUITE_AES)?;
+    m.add("SESSION_CHACHA_SHA512", qtala_core::SESSION_SUITE_CHACHA)?;
+    m.add("SESSION_AES_SHA256", qtala_core::SESSION_SUITE_AES_SHA256)?;
+    m.add(
+        "SESSION_CHACHA_SHA256",
+        qtala_core::SESSION_SUITE_CHACHA_SHA256,
+    )?;
     m.add_function(wrap_pyfunction!(keypair, m)?)?;
     m.add_function(wrap_pyfunction!(keypair_level, m)?)?;
     m.add_function(wrap_pyfunction!(keypair_handle, m)?)?;
@@ -229,6 +402,7 @@ fn qtala(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(encrypt_authenticated, m)?)?;
     m.add_function(wrap_pyfunction!(decrypt_authenticated, m)?)?;
     m.add_function(wrap_pyfunction!(session_initiate, m)?)?;
+    m.add_function(wrap_pyfunction!(session_initiate_with_suite, m)?)?;
     m.add_function(wrap_pyfunction!(session_accept, m)?)?;
         m.add_function(wrap_pyfunction!(import_secret_handle, m)?)?;
     m.add_function(wrap_pyfunction!(keypair_with_suite, m)?)?;

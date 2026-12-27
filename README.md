@@ -13,11 +13,13 @@
 feeding an authenticated message layer, in Rust, npm (WASM: Node.js,
 browser, and bundler builds), Python, and a CLI.
 
-[![Version: v0.10.0](https://img.shields.io/badge/version-v0.10.0-f7d847)](CHANGELOG.md)
+[![Version: v0.10.2](https://img.shields.io/badge/version-v0.10.2-f7d847)](CHANGELOG.md)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](LICENSE-MIT)
 [![Rust core](https://img.shields.io/badge/core-Rust-dea584)](crates/qtala-core)
-[![npm: 0.10.0](https://img.shields.io/npm/v/qtala?color=f7d847)](https://www.npmjs.com/package/qtala)
-[![PyPI: 0.10.0](https://img.shields.io/pypi/v/qtala?color=f7d847)](https://pypi.org/project/qtala/)
+[![npm: 0.10.2](https://img.shields.io/npm/v/qtala?color=f7d847)](https://www.npmjs.com/package/qtala)
+[![PyPI: 0.10.2](https://img.shields.io/pypi/v/qtala?color=f7d847)](https://pypi.org/project/qtala/)
+[![Go](https://img.shields.io/badge/Go-cgo%20FFI-00add8)](bindings/go)
+[![C](https://img.shields.io/badge/C-qtala.h-555555)](crates/qtala-ffi)
 [![GitHub Stars](https://img.shields.io/github/stars/alaminnna/qtala?style=social)](https://github.com/alaminnna/qtala)
 [![Website](https://img.shields.io/badge/website-qtala.vercel.app-e0231a)](https://qtala.vercel.app/)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](.github/workflows/ci.yml)
@@ -26,7 +28,7 @@ browser, and bundler builds), Python, and a CLI.
 </div>
 
 > **⚠️ Audit status — read this first.**
-> QTala v0.9.0 has **not** been independently audited, and it is **not
+> QTala v0.10.2 has **not** been independently audited, and it is **not
 > 1.0**. An internal self-review exists ([docs/AUDIT-v1.md](docs/AUDIT-v1.md)),
 > but no third party has reviewed QTala. Do **not** use it to protect
 > sensitive production data until it has had external review.

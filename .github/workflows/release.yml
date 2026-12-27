@@ -87,9 +87,21 @@ jobs:
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
       - name: Build npm package (nodejs + web + bundler)
         run: bash scripts/build-npm.sh
-      - name: Verify WASM symbol surface
+      - name: Version & WASM symbol surface guard
         run: |
-          node -e "const q = require('./npm/nodejs/qtala.js'); for (const fn of ['keypair','keypair_level','encrypt','decrypt','session_initiate','session_accept']) { if (typeof q[fn] !== 'function') throw new Error('missing export ' + fn); } console.log('Symbol surface OK');"
+          node -e "
+          const fs = require('fs');
+          const pkg = require('./npm/package.json').version;
+          const ws = fs.readFileSync('Cargo.toml','utf8').match(/^version\s*=\s*\"([^\"]+)\"/m)[1];
+          const wasm = fs.readFileSync('crates/qtala-wasm/Cargo.toml','utf8').match(/^version\s*=\s*\"([^\"]+)\"/m)[1];
+          const py = fs.readFileSync('crates/qtala-python/pyproject.toml','utf8').match(/^version\s*=\s*\"([^\"]+)\"/m)[1];
+          if (pkg !== ws || pkg !== wasm || pkg !== py) throw new Error('version mismatch: ' + JSON.stringify({pkg, ws, wasm, py}));
+          const q = require('./npm/nodejs/qtala.js');
+          for (const sym of ['keypair','keypair_level','encrypt','decrypt','session_initiate','session_initiate_with_suite','session_accept','PublicKeyHandle','SecretKeyHandle','IdentityHandle','IdentityPublicHandle','LiteEphemeralPool']) {
+            if (!q[sym]) throw new Error('missing export ' + sym);
+          }
+          console.log('Version guard + Symbol surface OK:', pkg);
+          "
       - uses: actions/upload-artifact@v4
         with: { name: npm-package, path: npm }
       - name: Publish to npm

@@ -3,8 +3,6 @@
 package qtala
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../../crates/qtala-ffi/include
-#cgo LDFLAGS: -L${SRCDIR}/../../crates/qtala-ffi/target/release -lqtala_ffi
 #include "qtala.h"
 */
 import "C"
