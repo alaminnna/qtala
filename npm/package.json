@@ -1,6 +1,6 @@
 {
   "name": "qtala",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "QTala: maximum-security triple-hybrid post-quantum encryption (ML-KEM-1024 + X25519 + Classic McEliece). Rust core compiled to WebAssembly.",
   "license": "MIT OR Apache-2.0",
   "author": "Al A Min (@alaminnna) <https://alaminnna.ami.bd>",

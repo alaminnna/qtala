@@ -511,9 +511,9 @@ fn encrypt_ctx(
                     f.extend_from_slice(&(message.len() as u32).to_le_bytes());
                     f.extend_from_slice(message);
                     f.resize(total, 0);
-                    return levels::encrypt_leveled(public, &f, context, level, use_chacha);
+                    return levels::encrypt_leveled(public, &f, context, level, use_chacha, true);
                 }
-                return levels::encrypt_leveled(public, message, context, level, use_chacha);
+                return levels::encrypt_leveled(public, message, context, level, use_chacha, false);
             }
         }
     }
@@ -839,9 +839,9 @@ pub use advanced::{
     identity_keypair, sign, upgrade_identity_secret_blob, verify, IdentityKeypair, Session,
 };
 pub use levels::{
-    detect_level, keypair_with_level, keypair_with_level_and_suite, Level, SUITE_BALANCED_AES,
-    SUITE_BALANCED_CHACHA, SUITE_COMPACT_AES, SUITE_COMPACT_CHACHA, SUITE_LITE_AES,
-    SUITE_LITE_CHACHA,
+    decrypt_with_min_level, detect_level, encrypt_with_min_level, keypair_with_level,
+    keypair_with_level_and_suite, Level, SUITE_BALANCED_AES, SUITE_BALANCED_CHACHA,
+    SUITE_COMPACT_AES, SUITE_COMPACT_CHACHA, SUITE_LITE_AES, SUITE_LITE_CHACHA,
 };
 
 /// SHA-512 fingerprint of a public key blob, for out-of-band

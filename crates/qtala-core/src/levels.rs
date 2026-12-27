@@ -113,6 +113,38 @@ impl Level {
     pub fn is_quantum_safe(self) -> bool {
         !matches!(self, Level::Lite)
     }
+
+    /// Monotonic security rank for minimum-level downgrade enforcement.
+    pub fn rank(self) -> u8 {
+        match self {
+            Level::Lite => 0,
+            Level::Compact => 1,
+            Level::Balanced => 2,
+            Level::Max => 3,
+        }
+    }
+}
+
+/// Encrypt enforcing a minimum security level (fail-closed if recipient key < `min_level`).
+pub fn encrypt_with_min_level(public: &[u8], message: &[u8], min_level: Level) -> Result<Vec<u8>> {
+    let level = detect_level(public)?;
+    if level.rank() < min_level.rank() {
+        return Err(Error::UnsupportedSuite);
+    }
+    crate::encrypt(public, message)
+}
+
+/// Decrypt enforcing a minimum security level (fail-closed if ciphertext < `min_level`).
+pub fn decrypt_with_min_level(
+    secret: &[u8],
+    ciphertext: &[u8],
+    min_level: Level,
+) -> Result<Vec<u8>> {
+    let level = detect_level(ciphertext)?;
+    if level.rank() < min_level.rank() {
+        return Err(Error::UnsupportedSuite);
+    }
+    crate::decrypt(secret, ciphertext)
 }
 
 /// Generate a keypair for the chosen difficulty level (AES-256-GCM AEAD).
@@ -259,7 +291,11 @@ pub(crate) fn encrypt_leveled(
     context: &[u8],
     level: Level,
     use_chacha: bool,
+    pad_to_bucket: bool,
 ) -> Result<Vec<u8>> {
+    if public.len() > crate::MAX_PUBLIC_KEY_LEN {
+        return Err(Error::InvalidFormat);
+    }
     let suite = level.suite_for(use_chacha);
     let mut r = Reader {
         buf: public,
@@ -319,7 +355,7 @@ pub(crate) fn encrypt_leveled(
     out.extend_from_slice(b"QTALACT1");
     out.push(VERSION);
     out.push(suite);
-    out.push(0); // flags
+    out.push(if pad_to_bucket { crate::FLAG_PADDED } else { 0 }); // flags
     out.extend_from_slice(&pk_hash);
     if !kem_ct.is_empty() {
         put_blob(&mut out, &kem_ct);
@@ -350,6 +386,9 @@ pub(crate) fn decrypt_leveled(
     level: Level,
     use_chacha: bool,
 ) -> Result<Vec<u8>> {
+    if secret.len() > crate::MAX_SECRET_KEY_LEN || ciphertext.len() > crate::MAX_CIPHERTEXT_LEN {
+        return Err(Error::InvalidFormat);
+    }
     let suite = level.suite_for(use_chacha);
     if secret.len() < 10 || &secret[..8] != b"QTALASK1" || secret[8] != SECRET_VERSION {
         return Err(Error::InvalidKey);
@@ -389,7 +428,8 @@ pub(crate) fn decrypt_leveled(
     if cr.take(1)?[0] != suite {
         return Err(Error::UnsupportedSuite);
     }
-    if cr.take(1)?[0] != 0 {
+    let flags = cr.take(1)?[0];
+    if flags & !crate::FLAG_PADDED != 0 {
         return Err(Error::InvalidFormat);
     }
     let pk_hash = cr.take(64)?;
@@ -441,5 +481,11 @@ pub(crate) fn decrypt_leveled(
     );
     let pt_res = aead_decrypt(use_chacha, &key, &nonce, aad, body);
     key.zeroize();
-    pt_res
+    let mut pt = pt_res?;
+    if flags & crate::FLAG_PADDED != 0 {
+        let out = crate::unpad(&pt).map(|m| m.to_vec());
+        pt.zeroize();
+        return out;
+    }
+    Ok(pt)
 }

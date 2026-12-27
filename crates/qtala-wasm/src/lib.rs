@@ -11,6 +11,26 @@ impl SecretKeyHandle {
         qtala_core::decrypt(&self.secret, ciphertext)
             .map_err(|e| JsError::new(&e.to_string()))
     }
+    pub fn decrypt_with_context(&self, context: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+        qtala_core::decrypt_with_context(&self.secret, context, ciphertext)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn decrypt_with_min_level(&self, ciphertext: &[u8], min_level: &str) -> Result<Vec<u8>, JsError> {
+        let lvl = qtala_core::Level::parse(min_level).map_err(|e| JsError::new(&e.to_string()))?;
+        qtala_core::decrypt_with_min_level(&self.secret, ciphertext, lvl)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn decrypt_authenticated(&self, recipient_public: &[u8],
+        sender_identity_public: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, JsError> {
+        qtala_core::decrypt_authenticated(&self.secret, recipient_public, sender_identity_public, ciphertext)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn session_accept(&self, handshake: &[u8]) -> Result<Session, JsError> {
+        let s = qtala_core::Session::accept(&self.secret, handshake)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(Session { inner: s })
+    }
+    /// DEPRECATED for runtime use: prefer handle methods so secret bytes stay in WASM memory.
     pub fn export_secret(&self) -> Vec<u8> { self.secret.clone() }
     pub fn clear(&mut self) { self.secret.zeroize(); }
 }

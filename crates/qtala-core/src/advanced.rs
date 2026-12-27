@@ -186,11 +186,21 @@ pub fn upgrade_identity_secret_blob(secret: &[u8]) -> Result<Vec<u8>> {
 /// Detached hybrid signature. Both ML-DSA-87 and Ed25519 sign a
 /// domain-separated digest of the message.
 pub fn sign(identity_secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    sign_with_domain(
+        identity_secret,
+        b"QTala v1 hybrid signature context",
+        message,
+    )
+}
+
+/// Internal signer with an explicit disjoint domain separator so public
+/// `sign()` can never be used as an oracle to forge internal envelopes.
+fn sign_with_domain(identity_secret: &[u8], domain: &[u8], message: &[u8]) -> Result<Vec<u8>> {
     if message.len() > crate::MAX_MESSAGE_LEN {
         return Err(Error::InvalidFormat);
     }
     let (mut ml_seed, mut ed_seed) = parse_identity_secret(identity_secret)?;
-    let digest = sign_digest(message);
+    let digest = sign_digest(domain, message);
     let ml_sk = MlSk::<MlDsa87>::from_seed(&ml_seed.into());
     let ml_sig = ml_sk.sign(&digest);
     let ed_sk = EdSk::from_bytes(&ed_seed);
@@ -205,16 +215,30 @@ pub fn sign(identity_secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn sign_digest(message: &[u8]) -> Vec<u8> {
+fn sign_digest(domain: &[u8], message: &[u8]) -> [u8; 64] {
     let mut h = Sha512::new();
-    h.update(b"QTala v1 hybrid signature context");
+    h.update(domain);
     h.update((message.len() as u64).to_le_bytes());
     h.update(message);
-    h.finalize().to_vec()
+    h.finalize().into()
 }
 
 /// Verify a detached hybrid signature. Fail-closed: both must pass.
 pub fn verify(identity_public: &[u8], message: &[u8], signature: &[u8]) -> Result<()> {
+    verify_with_domain(
+        identity_public,
+        b"QTala v1 hybrid signature context",
+        message,
+        signature,
+    )
+}
+
+fn verify_with_domain(
+    identity_public: &[u8],
+    domain: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<()> {
     if message.len() > crate::MAX_MESSAGE_LEN {
         return Err(Error::InvalidFormat);
     }
@@ -229,7 +253,7 @@ pub fn verify(identity_public: &[u8], message: &[u8], signature: &[u8]) -> Resul
     let ml_sig_bytes = r.blob_exact(MLDSA_SIG_LEN)?;
     let ed_sig_bytes: [u8; 64] = r.take(64)?.try_into().unwrap();
     r.done()?;
-    let digest = sign_digest(message);
+    let digest = sign_digest(domain, message);
     let ml_vk_arr: &ml_dsa::EncodedVerifyingKey<MlDsa87> =
         ml_vk_bytes.try_into().map_err(|_| Error::InvalidKey)?;
     let ml_vk = MlVk::<MlDsa87>::decode(ml_vk_arr);
@@ -295,7 +319,11 @@ pub fn encrypt_authenticated_with_options(
     signed.extend_from_slice(&Sha512::digest(recipient_public));
     signed.extend_from_slice(&Sha512::digest(&sender_public));
     signed.extend_from_slice(&inner);
-    let signature = sign(sender_identity_secret, &signed)?;
+    let signature = sign_with_domain(
+        sender_identity_secret,
+        b"QTala v1 internal auth-ct signature context",
+        &signed,
+    )?;
 
     let mut out = Vec::new();
     out.extend_from_slice(b"QTALAACT");
@@ -332,7 +360,12 @@ pub fn decrypt_authenticated(
         return Err(Error::UnsupportedSuite);
     }
     let sender_hash = r.take(64)?;
-    if sender_hash != Sha512::digest(sender_identity_public).as_slice() {
+    let expected_sender = Sha512::digest(sender_identity_public);
+    let mut diff = 0u8;
+    for i in 0..64 {
+        diff |= sender_hash[i] ^ expected_sender[i];
+    }
+    if diff != 0 {
         return Err(Error::DecryptionFailed);
     }
     let inner_len = u32::from_le_bytes(r.take(4)?.try_into().unwrap()) as usize;
@@ -358,7 +391,12 @@ pub fn decrypt_authenticated(
     signed.extend_from_slice(&Sha512::digest(recipient_public));
     signed.extend_from_slice(&Sha512::digest(sender_identity_public));
     signed.extend_from_slice(inner);
-    verify(sender_identity_public, &signed, signature)?;
+    verify_with_domain(
+        sender_identity_public,
+        b"QTala v1 internal auth-ct signature context",
+        &signed,
+        signature,
+    )?;
     decrypt(recipient_secret, inner)
 }
 
@@ -366,6 +404,27 @@ pub fn decrypt_authenticated(
 const SESSION_SUITE_AES: u8 = 0x11;
 const SESSION_SUITE_CHACHA: u8 = 0x12;
 const RATCHET_BATCH: usize = 64;
+const MAX_ACCEPTED_SESSIONS: usize = 16_384;
+
+/// Process-local replay cache for accepted session handshakes (H1).
+/// Prevents a replayed handshake from creating two responder Sessions
+/// with identical `(key, nonce_prefix)` streams.
+fn record_accepted_session(sid: [u8; 16]) -> Result<()> {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Mutex<HashSet<[u8; 16]>>> = OnceLock::new();
+    let set = SEEN.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut guard = set.lock().map_err(|_| Error::DecryptionFailed)?;
+    if guard.contains(&sid) {
+        return Err(Error::DecryptionFailed);
+    }
+    if guard.len() >= MAX_ACCEPTED_SESSIONS {
+        // Fail closed when replay cache is full rather than evicting old IDs.
+        return Err(Error::DecryptionFailed);
+    }
+    guard.insert(sid);
+    Ok(())
+}
 
 fn hkdf32(salt: &[u8], ikm: &[u8], info: &[u8]) -> [u8; 32] {
     let hk = Hkdf::<Sha512>::new(Some(salt), ikm);
@@ -380,6 +439,7 @@ pub struct Session {
     suite: u8,
     initiator: bool,
     epoch: u64,
+    nonce_prefix: [u8; 4],
     send_chain: [u8; 32],
     recv_chain: [u8; 32],
     send_counter: u64,
@@ -422,11 +482,14 @@ impl Session {
         let a = hkdf32(&salt, root, b"QTala v1 session chain A");
         let b = hkdf32(&salt, root, b"QTala v1 session chain B");
         let (send_chain, recv_chain) = if initiator { (a, b) } else { (b, a) };
+        let mut nonce_prefix = [0u8; 4];
+        let _ = os_random(&mut nonce_prefix);
         Session {
             session_id,
             suite,
             initiator,
             epoch: 0,
+            nonce_prefix,
             send_chain,
             recv_chain,
             send_counter: 0,
@@ -507,6 +570,7 @@ impl Session {
         })();
         init.zeroize();
         let (suite, sid, mut root) = parsed?;
+        record_accepted_session(sid)?;
         let session = Self::from_root(&root, sid, suite, false);
         root.zeroize();
         Ok(session)
@@ -591,6 +655,7 @@ impl Session {
         let mut key = self.next_send_key(counter);
         self.send_counter = counter.checked_add(1).ok_or(Error::InvalidFormat)?;
         let mut nonce = [0u8; 12];
+        nonce[..4].copy_from_slice(&self.nonce_prefix);
         nonce[4..12].copy_from_slice(&counter.to_le_bytes());
         let (header, rest) = out.split_at_mut(46);
         header[..8].copy_from_slice(b"QTALAMSG");
@@ -762,6 +827,7 @@ impl Session {
         put_blob(&mut plain, ek_bytes.as_ref());
         plain.extend_from_slice(x_pk.as_bytes());
         let wire = self.send(&plain)?;
+        plain.zeroize();
         let mut seed = [0u8; 64];
         seed.copy_from_slice(dk_seed.as_ref());
         self.pending_mlkem_seed = Some(seed);
@@ -812,6 +878,7 @@ impl Session {
         put_blob(&mut plain, ct.as_ref());
         plain.extend_from_slice(eph_pk.as_bytes());
         let response = self.send(&plain)?;
+        plain.zeroize();
         self.apply_rekey(epoch, ss1.as_ref(), ss2.as_bytes());
         Ok(response)
     }
@@ -821,8 +888,8 @@ impl Session {
     /// are erased. A tampered response fails AEAD in `recv` and
     /// leaves session state (and the pending rekey) untouched.
     pub fn recv_rekey_response(&mut self, wire: &[u8]) -> Result<()> {
-        let seed = self.pending_mlkem_seed.ok_or(Error::InvalidFormat)?;
-        let x_sk_bytes = self.pending_x_sk.ok_or(Error::InvalidFormat)?;
+        let mut seed = self.pending_mlkem_seed.ok_or(Error::InvalidFormat)?;
+        let mut x_sk_bytes = self.pending_x_sk.ok_or(Error::InvalidFormat)?;
         let plain = self.recv(wire)?;
         let parsed = (|| -> Result<(u64, Vec<u8>, [u8; 32])> {
             let mut r = Rd {
@@ -855,6 +922,8 @@ impl Session {
             return Err(Error::DecryptionFailed);
         }
         self.apply_rekey(epoch, ss1.as_ref(), ss2.as_bytes());
+        seed.zeroize();
+        x_sk_bytes.zeroize();
         if let Some(mut v) = self.pending_mlkem_seed.take() {
             v.zeroize();
         }

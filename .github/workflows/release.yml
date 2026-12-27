@@ -87,6 +87,8 @@ jobs:
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
       - name: Build npm package (nodejs + web + bundler)
         run: bash scripts/build-npm.sh
+      - name: Verify WASM symbol surface
+        run: node -e "const q = require('./npm/nodejs/qtala.js'); for (const fn of ['keypair','keypair_level','encrypt','decrypt','session_initiate','session_accept']) { if (typeof q[fn] !== 'function') throw new Error('missing export: ' + fn); } console.log('Symbol surface OK');"
       - uses: actions/upload-artifact@v4
         with: { name: npm-package, path: npm }
       - name: Publish to npm
