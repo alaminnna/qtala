@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Benchmarks — QTala v0.10.0 Honest Measured Performance</title>
-  <meta name="description" content="Measured benchmarks for QTala v0.10.0 (commit 1496200) on AMD EPYC 9D25: median latency AND sustained throughput, tiny-server 0.1 CPU cap, levels table, and same-machine comparison.">
+  <title>Benchmarks — QTala v0.11.0 Honest Measured Performance</title>
+  <meta name="description" content="Measured benchmarks for QTala v0.11.0 (commit 5b41a62) on AMD EPYC (Muse independent clone): median latency, tests 47/47 pass, clippy -D warnings clean.">
   <link rel="canonical" href="https://qtala.vercel.app/benchmark">
   <link rel="icon" href="./public/favicon.ico" sizes="any">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,7 +17,7 @@
     <div class="wrap nav">
       <a class="brand" href="/">
         <span class="brand-tile" aria-hidden="true">QT</span>
-        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.10.0</small></span>
+        <span>QTala <small style="font-family: var(--font-mono); font-weight: 400; color: var(--ink-muted);">v0.11.0</small></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
         <a href="/">Home</a>
@@ -34,17 +34,72 @@
   <main class="section">
     <div class="wrap">
       <div class="section-head">
-        <div class="section-kicker">Measured · v0.10.0 · Commit 1496200</div>
+        <div class="section-kicker">Measured · v0.11.0 · Commit 5b41a62</div>
         <h1>Benchmarks</h1>
         <p class="section-intro">
-          Measured on <strong>AMD EPYC 9D25</strong> (<code>v0.10.0</code>, commit <code>1496200</code>, tests <strong>32/32 passed</strong>).
-          Always showing <strong>median latency AND sustained throughput</strong> — never median alone.
-          No external audit yet. Never claims &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;
+          Verified by <strong>Muse independent clone on AMD EPYC</strong> (<code>v0.11.0</code>, commit <code>5b41a62</code>, tests <strong>47/47 passed</strong>, <code>clippy -D warnings</code> clean).
+          Maximum-security design, <strong>not yet independently audited</strong>, not 1.0. Never claims &ldquo;unbreakable&rdquo; or &ldquo;fastest overall.&rdquo;
         </p>
       </div>
 
+      <!-- 0. v0.11.0 Verified EPYC Results -->
+      <h2>v0.11.0 verified results (AMD EPYC · commit <code>5b41a62</code> · 47/47 tests)</h2>
+      <div class="table-wrap" style="margin-bottom: 36px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th class="num">Median (ms)</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Max encrypt (<code>PublicKeyHandle</code>)</strong></td>
+              <td class="num"><strong>0.208 ms</strong></td>
+              <td>Cached SHA-512 <code>pk_hash</code> + boxed McEliece key (no 1 MB copy/hash)</td>
+            </tr>
+            <tr>
+              <td>Max decrypt (Triple Seal)</td>
+              <td class="num">85.7 ms</td>
+              <td>Classic McEliece 6688128 decapsulation floor</td>
+            </tr>
+            <tr>
+              <td>Balanced encrypt (<code>PublicKeyHandle</code>)</td>
+              <td class="num">0.140 ms</td>
+              <td>ML-KEM-1024 + X25519 (NIST Cat 5, native parallel)</td>
+            </tr>
+            <tr>
+              <td>Lite pool encrypt (<code>LiteEphemeralPool</code>)</td>
+              <td class="num">0.0047 ms</td>
+              <td><strong>Opt-in only</strong>; X25519 only (NOT quantum-safe); single-use + zeroized</td>
+            </tr>
+            <tr>
+              <td><code>sign</code> (<code>IdentityHandle</code>)</td>
+              <td class="num">0.564 ms</td>
+              <td>Expanded ML-DSA-87 + Ed25519 handle (zeroized on drop)</td>
+            </tr>
+            <tr>
+              <td><code>verify</code> (<code>IdentityPublicHandle</code>)</td>
+              <td class="num">0.198 ms</td>
+              <td>Cached ML-DSA-87 + Ed25519 verifying keys</td>
+            </tr>
+            <tr>
+              <td><strong>Session <code>send+recv</code> pair</strong></td>
+              <td class="num"><strong>0.00104 ms</strong></td>
+              <td>1.04 µs pair; batched ratchet, zero-alloc in-place</td>
+            </tr>
+            <tr>
+              <td>Workspace tests</td>
+              <td class="num">47 / 47</td>
+              <td>Includes AuthSession, Argon2id QTALAWP2, streaming AEAD, OOO window, v1 vectors</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <!-- 1. Normal (1 core) -->
-      <h2>Normal server (1 CPU core)</h2>
+      <h2>Normal server (1 CPU core — historical v0.10.0 reference)</h2>
       <div class="table-wrap" style="margin-bottom: 36px;">
         <table>
           <thead>

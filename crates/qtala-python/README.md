@@ -84,6 +84,20 @@ Full tables: [docs/BENCHMARKS.md](https://github.com/alaminnna/qtala/blob/main/d
 
 **[qtala.vercel.app/migrate](https://qtala.vercel.app/migrate)** · raw prompt: [qtala.vercel.app/migrate.txt](https://qtala.vercel.app/migrate.txt)
 
+## Benchmarks (verified v0.11.0 · AMD EPYC · commit `5b41a62` · 47/47 tests)
+
+| Operation | Median (ms) | Notes |
+|---|---:|---|
+| Max encrypt (`PublicKeyHandle`) | **0.208 ms** | No 1 MB hash/copy |
+| Max decrypt (Triple Seal) | 85.7 ms | McEliece floor |
+| Balanced encrypt (`PublicKeyHandle`) | 0.140 ms | ML-KEM-1024 + X25519 |
+| Lite pool encrypt (`LiteEphemeralPool`) | 0.0047 ms | Opt-in, NOT quantum-safe |
+| `sign` (`IdentityHandle`) | 0.564 ms | Expanded ML-DSA-87 + Ed25519 |
+| `verify` (`IdentityPublicHandle`) | 0.198 ms | Cached verifying keys |
+| Session `send+recv` pair | **0.00104 ms** | 1.04 µs pair |
+
+**Hardening (v0.11.0):** `AuthSession` mutual auth + transcript-bound rekey + enforced periodic re-handshake, Argon2id passphrase wrapping (`QTALAWP2`), chunked streaming AEAD (`QTALASTR`), bounded OOO session window (`MAX_OUT_OF_ORDER_SKIP = 64`), attack tests, weekly scheduled fuzz/audit/deny CI.
+
 ## Links
 
 - **Website:** [qtala.vercel.app](https://qtala.vercel.app)
